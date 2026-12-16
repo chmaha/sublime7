@@ -2294,6 +2294,77 @@ int cmdBlocks (double rate, int block, double seconds)
     return 0;
 }
 
+int cmdEq()
+{
+    using namespace sublime;
+    const char* const names[] = { "lo cut", "hi cut", "bell", "low shelf", "high shelf" };
+    struct Case { int type; double hz, q, db; };
+    const Case cases[] = { { kFiltHighpass, 80, 0.5, 0 }, { kFiltLowShelf, 200, 0.7071, 9 }, { kFiltLowShelf, 200, 0.7071, -12 }, { kFiltPeak, 1000, 1, 12 },
+                           { kFiltPeak, 10000, 1, 9 }, { kFiltPeak, 16000, 2, 9 }, { kFiltPeak, 12000, 0.7, -12 }, { kFiltHighShelf, 8000, 0.7071, 9 },
+                           { kFiltHighShelf, 8000, 0.7071, -12 }, { kFiltLowpass, 6000, 0.7071, 0 }, { kFiltLowpass, 16000, 0.7071, 0 } };
+    int failures = 0;
+    auto db = [] (double power) { return 10.0 * std::log10 (std::max (1e-30, power)); };
+    std::cout << "largest error against the analogue curve, 20 Hz to 20 kHz at 48 kHz, where the curve is above -30 dB" << std::endl;
+    for (const auto& e : cases)
+    {
+        double ours[5], cookbook[5], errOurs = 0, errCookbook = 0;
+        matchedDesign (e.type, e.hz, e.q, e.db, 48000, ours);
+        rbjDesign (e.type, e.hz, e.q, e.db, 48000, cookbook);
+        for (double f = 20; f < 20000; f *= 1.01)
+        {
+            const double ref = db (analogPower (e.type, e.hz, e.q, e.db, f));
+            if (ref < -30) continue;
+            errOurs = std::max (errOurs, std::abs (db (filterPower (ours, f, 48000)) - ref));
+            errCookbook = std::max (errCookbook, std::abs (db (filterPower (cookbook, f, 48000)) - ref));
+        }
+        std::cout << names[e.type] << " " << e.hz << " Hz " << e.db << " dB: " << String (errOurs, 2) << " dB, cookbook " << String (errCookbook, 2) << " dB" << std::endl;
+        if (errOurs > 1.2 || errOurs > errCookbook + 0.1) { ++failures; std::cout << "FAIL curve" << std::endl; }
+    }
+    double worst = 0;
+    for (double rate : { 44100.0, 48000.0, 96000.0 })
+        for (int type = 0; type < 5; ++type)
+            for (double hz = 20; hz <= 20000; hz *= 1.12)
+                for (double q : { 0.1, 0.5, 0.7071, 1.0, 2.0, 4.0 })
+                    for (double gain : { -18.0, -6.0, 6.0, 18.0 })
+                    {
+                        const bool cut = type == kFiltHighpass || type == kFiltLowpass;
+                        if (cut && (q < 0.5 || q > 0.8 || gain > -18.0)) continue;
+                        double ours[5], cookbook[5], errOurs = 0, errCookbook = 0;
+                        matchedDesign (type, hz, q, gain, rate, ours);
+                        rbjDesign (type, hz, q, gain, rate, cookbook);
+                        for (double f = 20; f < 20000; f *= 1.03)
+                        {
+                            const double ref = db (analogPower (type, hz, q, gain, f));
+                            if (ref < -30) continue;
+                            errOurs = std::max (errOurs, std::abs (db (filterPower (ours, f, rate)) - ref));
+                            errCookbook = std::max (errCookbook, std::abs (db (filterPower (cookbook, f, rate)) - ref));
+                        }
+                        worst = std::max (worst, errOurs);
+                        if (errOurs > errCookbook + 1.6)
+                        {
+                            ++failures;
+                            std::cout << "FAIL curve " << names[type] << " " << hz << " Hz q " << q << " " << gain << " dB at " << rate << ": " << errOurs << " dB, cookbook " << errCookbook << " dB" << std::endl;
+                        }
+                    }
+    std::cout << "largest error of all settings: " << String (worst, 2) << " dB" << std::endl;
+    for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
+        for (int type = 0; type < 5; ++type)
+            for (double hz = 20; hz <= 22000; hz *= 1.07)
+                for (double q : { 0.05, 0.3, 0.5, 0.7071, 2.0, 8.0, 20.0 })
+                    for (double gain : { -24.0, -3.0, 0.0, 6.0, 24.0 })
+                    {
+                        double c[5];
+                        matchedDesign (type, hz, q, gain, rate, c);
+                        if (! std::isfinite (c[0] + c[1] + c[2] + c[3] + c[4]) || std::abs (c[4]) >= 1 || std::abs (c[3]) >= 1 + c[4])
+                        {
+                            ++failures;
+                            std::cout << "FAIL unstable " << names[type] << " " << hz << " Hz q " << q << " " << gain << " dB at " << rate << std::endl;
+                        }
+                    }
+    std::cout << (failures == 0 ? "eq checks passed" : "eq checks failed") << std::endl;
+    return failures == 0 ? 0 : 1;
+}
+
 int main (int argc, char* argv[])
 {
     ScopedJuceInitialiser_GUI juce;
@@ -2311,6 +2382,7 @@ int main (int argc, char* argv[])
     if (cmd == "surround") return cmdSurround (rate, opt ("--block", "512").getIntValue());
     if (cmd == "sursweep") return cmdSurAll (rate, opt ("--block", "512").getIntValue(), args.contains ("--quick"));
     if (cmd == "weave") return cmdWeave();
+    if (cmd == "eq") return cmdEq();
     if (cmd == "captures")
     {
         StringArray ids;
@@ -2329,7 +2401,7 @@ int main (int argc, char* argv[])
     if (cmd == "import") return cmdImport (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/import")), File (opt ("--archive", "")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "gui") return cmdGui (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/gui")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue(), opt ("--theme", "violet") == "light");
 
-    std::cout << "sublime7-dev start [--ls folder] | plugin | gui | surround | sursweep | weave | captures | levels | import --archive file | blocks | vst3 --path file  [--block n] [--rate hz]"
+    std::cout << "sublime7-dev start [--ls folder] | plugin | gui | surround | sursweep | weave | eq | captures | levels | import --archive file | blocks | vst3 --path file  [--block n] [--rate hz]"
               << std::endl;
     return cmd == "help" ? 0 : 1;
 }

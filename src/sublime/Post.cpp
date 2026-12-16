@@ -47,6 +47,81 @@ void rbjDesign (int type, double f, double q, double db, double fs, double c[5])
     c[0] = b0 / a0; c[1] = b1 / a0; c[2] = b2 / a0; c[3] = a1 / a0; c[4] = a2 / a0;
 }
 
+namespace
+{
+struct Prototype { double n2, n1, n0, d2, d1, d0, poleScale; };
+
+Prototype prototype (int type, double q, double db)
+{
+    const double a = std::pow (10.0, db / 40.0), r = std::sqrt (a);
+    q = std::max (0.05, q);
+    switch (type)
+    {
+        case kFiltHighpass: return { 1, 0, 0, 1, 1 / q, 1, 1 };
+        case kFiltLowpass: return { 0, 0, 1, 1, 1 / q, 1, 1 };
+        case kFiltPeak: return { 1, a / q, 1, 1, 1 / (a * q), 1, 1 };
+        case kFiltLowShelf: return { a, a * r / q, a * a, a, r / q, 1, 1 / r };
+        default: return { a * a, a * r / q, a, 1, r / q, a, r };
+    }
+}
+
+double sq (double v) { return v * v; }
+
+double prototypePower (const Prototype& p, double w2)
+{
+    return (sq (p.n0 - p.n2 * w2) + sq (p.n1) * w2) / (sq (p.d0 - p.d2 * w2) + sq (p.d1) * w2);
+}
+}
+
+double analogPower (int type, double f, double q, double db, double hz) { return prototypePower (prototype (type, q, db), sq (hz / f)); }
+
+double filterPower (const double c[5], double hz, double fs)
+{
+    const double w = 2.0 * kPi * hz / fs, c1 = std::cos (w), s1 = std::sin (w), c2 = std::cos (2 * w), s2 = std::sin (2 * w);
+    return (sq (c[0] + c[1] * c1 + c[2] * c2) + sq (c[1] * s1 + c[2] * s2))
+           / (sq (1 + c[3] * c1 + c[4] * c2) + sq (c[3] * s1 + c[4] * s2));
+}
+
+void matchedDesign (int type, double f, double q, double db, double fs, double c[5])
+{
+    if (((type == kFiltPeak || type == kFiltLowShelf) && db < 0) || (type == kFiltHighShelf && db > 0))
+    {
+        double mirror[5];
+        matchedDesign (type, f, q, -db, fs, mirror);
+        c[0] = 1 / mirror[0];
+        c[1] = mirror[3] / mirror[0];
+        c[2] = mirror[4] / mirror[0];
+        c[3] = mirror[1] / mirror[0];
+        c[4] = mirror[2] / mirror[0];
+        return;
+    }
+    f = std::min (f, 0.49 * fs);
+    const auto p = prototype (type, q, db);
+    const double pole = std::min (2.0 * kPi * f * p.poleScale / fs, 0.98 * kPi);
+    const double damping = 0.5 * p.d1 / std::sqrt (p.d2 * p.d0), decay = std::exp (-damping * pole);
+    const double a1 = damping <= 1 ? -2 * decay * std::cos (std::sqrt (1 - sq (damping)) * pole)
+                                   : -(std::exp ((std::sqrt (sq (damping) - 1) - damping) * pole) + std::exp (-(std::sqrt (sq (damping) - 1) + damping) * pole));
+    const double a2 = sq (decay);
+    const double at0 = sq (1 + a1 + a2), at1 = sq (1 - a1 + a2), at2 = -4 * a2;
+    const double match = std::min (f, 0.4 * fs), p1 = sq (std::sin (kPi * match / fs)), p0 = 1 - p1, p2 = 4 * p0 * p1;
+    const double b0 = at0 * prototypePower (p, 0), b1 = at1 * prototypePower (p, sq (0.5 * fs / f));
+    const double b2 = (prototypePower (p, sq (match / f)) * (at0 * p0 + at1 * p1 + at2 * p2) - b0 * p0 - b1 * p1) / p2;
+    const double w = 0.5 * (std::sqrt (b0) + std::sqrt (b1));
+    c[0] = 0.5 * (w + std::sqrt (std::max (0.0, sq (w) + b2)));
+    c[1] = 0.5 * (std::sqrt (b0) - std::sqrt (b1));
+    c[2] = w - c[0];
+    c[3] = a1;
+    c[4] = a2;
+}
+
+void EqStage::design (int type, double f, double q, double db, double fs)
+{
+    const std::array<double, 5> want { (double) type, f, q, db, fs };
+    if (want == designed) return;
+    matchedDesign (type, f, q, db, fs, to);
+    designed = want;
+}
+
 void EqStage::reset()
 {
     std::fill (&z[0][0], &z[0][0] + 8, 0.0);
@@ -59,7 +134,7 @@ void EqStage::process (double& l, double& r, int type, double f, double q, doubl
     if (! live && ! on) return;
     if (! live)
     {
-        rbjDesign (type, f, q, db, fs, to);
+        design (type, f, q, db, fs);
         std::copy (to, to + 5, from); std::copy (to, to + 5, cur);
         std::fill (&z[0][0], &z[0][0] + 8, 0.0);
         count = 0; live = true;
@@ -67,7 +142,7 @@ void EqStage::process (double& l, double& r, int type, double f, double q, doubl
     if (count == 0)
     {
         std::copy (to, to + 5, from);
-        rbjDesign (type, f, q, db, fs, to);
+        design (type, f, q, db, fs);
     }
     const double t = (double) (count + 1) / kEqInterval;
     for (int i = 0; i < 5; ++i) cur[i] = from[i] + t * (to[i] - from[i]);

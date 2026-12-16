@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Master Equaliser: the filters now follow analogue curves up to the top of the range. Bells, shelves and Hi Cut at high frequencies no longer get narrower or steeper at 44.1 and 48 kHz, so settings there sound slightly different.
+
 ## 1.7.2 (2026-12-16)
 
 By chmaha, with [pschopen](https://github.com/pschopen) as co-author.

@@ -12,9 +12,14 @@ namespace sublime
 enum FiltType { kFiltHighpass, kFiltLowpass, kFiltPeak, kFiltLowShelf, kFiltHighShelf };
 
 void rbjDesign (int type, double f, double q, double db, double fs, double c[5]);
+void matchedDesign (int type, double f, double q, double db, double fs, double c[5]);
+double analogPower (int type, double f, double q, double db, double hz);
+double filterPower (const double c[5], double hz, double fs);
 
 struct EqStage
 {
+    void design (int type, double f, double q, double db, double fs);
+    std::array<double, 5> designed {};
     double from[5] = { 1, 0, 0, 0, 0 }, to[5] = { 1, 0, 0, 0, 0 }, cur[5] = { 1, 0, 0, 0, 0 };
     double z[2][4] = {};
     double mix = 0;
