@@ -1,0 +1,63 @@
+# Sublime7 notes
+
+Free, GPL-3.0-or-later true stereo convolution reverb: Concert7's DSP, the Sublime7 post-chain and GUI, playing the user's own copy of LiquidSonics' Bricasti M7 captures.
+
+## Layout
+
+- `src/concert7/` Concert7 0.3.1-beta (github.com/pschopen/concert7, commit 6054f9f), most of `dsp/` unchanged. Local changes, keep them small: `Parameters.*` only the parameter IDs, groups and value texts Sublime7 uses; `IRLibrary.*` and `WIRFile.*` removed (Sublime7 reads the captures itself); `IRDesigner.*` Decay Time has one mode (the program's factory decay as the reference, fixedDamping, bandCorrection, lateStartDb), the other decay modes, the stretched copy and the file loaders are gone; `PostProcessing.*` Ducker split into `gains()` + `process()` (for Duck Mode Late); `IRDesigner.*` `makeVariant` takes seed and STFT size, plus `decorrelateIR` / `monoIR` for surround planes, and `nativeRT` is the arithmetic mean of the 400-1250 Hz third-octave bands (= the 500 Hz and 1 kHz octaves, ISO 3382-1 T mid) instead of the geometric mean of 500 Hz-2 kHz; `makeSourceIR` (split captures) takes `normalise` (false: the files' own level, gainDb on top, scaled by sourceRate / hostRate like the normalised gain) for the LS captures; the VLF band gain (`DesignParams::vlfDb`) may also be positive (it was taken as neutral above 0 dB) and acts on the finished response (`vlfFinal`: early, late, strands and takes alike) below 76 Hz, static or, with `DesignParams::vlfTimed`, along the program's time course (`VlfCourse`, a bump on a floor, coefficients per program in `src/sublime/VlfProfiles.cpp`; a cut leaves the line 1 + (ratio - 1) s smoothly near 0, `kVlfCutKnee`, so the course never empties the low band). Other changes go in `src/sublime` or `src/plugin`.
+- `libs/FFTConvolver` from Concert7; `libs/JUCE` 8.0.15 (the commit Concert7 pins); `libs/clap-juce-extensions` with `patches/clap-juce-extensions-surround.patch` (CLAP surround ports) applied by CMake at configure time. It works with Sublime7's sidechain bus: port configs only need one output bus, bus 0 is the main input, requests for other input ports are ignored, configs report every input port. Edit the patched file in libs/clap-juce-extensions and regenerate with `git -C libs/clap-juce-extensions diff > patches/clap-juce-extensions-surround.patch`.
+- `src/sublime/Library.*` reads the LiquidSonics captures (`<Bank>/<NN Name>/head-k.flac`, `tail-k.flac`); nothing else since 1.7.0.
+- `src/sublime/Surround.*` speaker layouts, planes (speaker pair or single speaker), rows, crossfeed edges per Propagation mode.
+- `src/sublime/WeaveConvolver.*` Weave's late convolver: MatrixStage is a uniformly partitioned convolver from many sources (each strand's gated L and R input) to two outputs, with an input spectrum ring per source and a live flag per partition, so blocks a strand got no input in cost nothing; WeaveConvolver stacks three of them like FFTConvolver's two-stage scheme (head at the host block, the next tail block at the head block delayed one tail block, the rest at the tail block on its own thread).
+- `src/sublime/Post.*` Sublime7 post-chain: VLF reverb (own Time), tone shelves, width, Master EQ (ramped stages), gate, mix laws.
+- `src/plugin/` processor (adapted from Concert7's), parameters, IR folder lookup, `Editor.*` (JUCE glue for the GUI).
+- `src/gui/` the Sublime7 GUI (software renderer `Gfx`, `AmbienceGui` base trimmed to what `HexGui` uses, `HexGui` face). Control numbers (0 Mix, 1 Level, 2 Decay, 9 Width, 10 Pre-delay, 11-14 shelves, 17-19 gate, 37 Early/Late, 42-43 VLF, 44-46 duck, 47-65 Master EQ); Concert7 controls use 20-41 and 69-81 (38 Input, 81 Duck Mode; 68 and 78 are unused); surround 7 Propagation, 8 Crossfeed, 15 Crossfeed Delay, 16 Feed Centre, 30 Mono To Centre, 66 Flip, 82-87 / 88-93 / 94-99 wet trim / delay / width per row (front, centre, wide, side, rear, height); keep GUI numbers below 100 (100+k is the slider hit id). Meters 150-153 in, out, reverb, VLF; 154-159 output rows, 160-165 input rows, 166 row mask, 167 output channels. `Editor.cpp idOf()` is the map to parameter IDs.
+- LS captures start at their factory settings: `BuiltinLevels.cpp` holds per program the capture levels and the factory settings (Reverb Time, Pre-delay, Very Low Freq, LF / HF RT multiplier and crossover, early / reverb roll-off). A program change sets the controls to those values (`applyFactorySettings`, kept groups excepted); the captures already sound like them, so `toFactoryRelative` builds the response from the difference (decay x native / factory, early / late and VLF in dB, pre-delay beyond the factory value delays the late block, less moves it earlier (`lateOffsetMs`), multipliers as ratios, roll-offs below the factory value as a moved filter, above it as a lift). Double-click returns to the factory value (`factoryValue`). The captures keep their own level per program (no equal loudness, `kCaptureLevelDb`). VLF is the Very Low Freq control (Off, -20 .. 0 dB) on the band below 76 Hz; the post-chain VLF reverb is off.
+- Early / Late slider (37) is not a parameter: it writes Concert7's Early and Late (left of centre cuts Late, right cuts Early, -24 dB = off; centre = both 0 dB, as recorded).
+- Lock = keep the Output group (Mix, Level, Width, Output) on program change; Keep On Preset (Options tab / gear menu) sets every group. Kept groups are global (Shared settings); Output is kept by default.
+- `tools/title.py` draws the title outlines into `src/gui/title.inc` ("Sublime7" / "Convolution Reverb", League Spartan Bold; needs fonttools + uharfbuzz).
+
+## Captures: lookup
+
+`Shared::findCaptures`, first hit wins: SUBLIME7_LS (a folder, or "off"), the saved `capturesFolder`, then folders named Bricasti / LiquidSonics / Fusion-IR (or one level inside them) in the data folders (`Shared::dataLocations`: beside the plugin, then per OS: Linux $XDG_DATA_HOME or ~/.local/share, /usr/local/share, /usr/share; macOS ~/Library/Application Support, /Library/Application Support; Windows %APPDATA%, %PROGRAMDATA%; each + "/Sublime7"), Downloads, Music, Documents. `getLibrary()` is an empty library until the captures are there. Without them a build sets `waitingForCaptures`; the Builder thread sees the captures arrive and `startCaptures()` loads the saved program, or the default one (Amsterdam Hall), in every open instance.
+
+## Installers
+
+Releases are built by GitHub Actions (.github/workflows/release.yml) on native runners: ubuntu-22.04 (older glibc than local Debian), windows-2022 (MSVC + NSIS), macos-15 (Xcode, universal arm64 + x86_64, deployment 10.15). A pushed tag `v*` builds all three and uploads them to that release (`--clobber` if it exists, else a draft); a manual run (workflow_dispatch) only keeps them as workflow artifacts. The Linux job also runs `Sublime7Dev start` (no captures there).
+
+- No audio is in the repository or the installers.
+- `installer/package.sh linux|windows|macos <Release artefacts> <out>` makes one installer; CI and release.sh both use it.
+- Linux: `Sublime7-<v>-linux-x86_64.tar.gz`, a folder with `install.sh` (installer/linux/install.sh). Per user ~/.vst3, ~/.clap, ~/.local/share/Sublime7; `--system` /usr/lib/vst3, /usr/lib/clap, /usr/share/Sublime7; `--uninstall`. Tested.
+- Windows: NSIS (installer/windows/Sublime7.nsi). Common Files VST3 / CLAP, %PROGRAMDATA%\Sublime7, uninstaller registered. Tested under Wine.
+- macOS: `.pkg` from pkgbuild/productbuild with a choice per format; bundles not relocatable, ad-hoc codesign. Installs to /Library/Audio/Plug-Ins and /Library/Application Support/Sublime7. Not signed or notarised: since macOS 15 users need System Settings → Privacy & Security → Open Anyway (right-click Open no longer works).
+- All carry LICENSE.txt, THIRD_PARTY_NOTICES.md, licences/ and the manual.
+
+Local fallback, `installer/release.sh`: Linux and Windows through package.sh, macOS as a zip with `Install Sublime7.command` (no pkgbuild on Linux; mkbom not installed). Build folders:
+
+    cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake -S . -B build/win64 -G "Unix Makefiles" -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/clang-cl-xwin.cmake -DCMAKE_BUILD_TYPE=Release
+    PATH=~/osxcross/target/bin:$PATH arm64-apple-darwin23.5-cmake -S . -B build/mac-arm64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+    PATH=~/osxcross/target/bin:$PATH x86_64-apple-darwin23.5-cmake -S . -B build/mac-x86_64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+    (build Sublime7_VST3 Sublime7_CLAP, plus Sublime7_AU on macOS; build the osxcross folders with the same <triple>-cmake --build, or a CMake re-run loses the toolchain)
+    sh installer/release.sh
+
+- Cross builds need juceaide built natively first in <build>/libs/JUCE/tools (env -i PATH=/usr/bin:/bin cmake -S libs/JUCE -B <build>/libs/JUCE/tools -DJUCE_BUILD_HELPER_TOOLS=ON -DCMAKE_BUILD_TYPE=Custom, then build juceaide). Cross builds skip LTO and the VST3 manifest; macOS links src/plugin/MacAvailability.c.
+
+## Website and manual
+
+- GitHub Pages from main /docs: docs/index.html, css/, js/, fonts/ (WOFF2 subsets of the repo fonts), img/*.webp. README and the repo About link https://chmaha.github.io/sublime7/.
+- `python3 tools/site_shots.py` renders the website screenshots at 1.5x with the dev tool in an empty home folder with SUBLIME7_LS set to the captures (the start screen without them) and writes docs/img/*.webp and docs/img/sublime7.png (needs Pillow). The gui click checks scale with --scale.
+- Manual: docs/manual/manual.src.html + manual.css -> `WEASYPRINT=<path> sh tools/manual.sh` -> docs/Sublime7-Manual.pdf (17 pages). @VERSION@ from CMakeLists, tour markers copied from docs/index.html.
+
+## Build and checks
+
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake --build build --target Sublime7_VST3 Sublime7_CLAP Sublime7Dev
+    SUBLIME7_LS=off build/Sublime7Dev_artefacts/Release/Sublime7Dev start [--ls folder]  # no captures: dry only, start screen; --ls adds them to three open instances
+    build/Sublime7Dev_artefacts/Release/Sublime7Dev plugin              # processor: all programs, decay, fuzz, state, CPU
+    build/Sublime7Dev_artefacts/Release/Sublime7Dev gui [--out dir]           # renders every tab to PNG, clicks pills / slider / lock / arrows / decay reset
+    build/Sublime7Dev_artefacts/Release/Sublime7Dev surround            # decorrelation, stereo / mono / 5.1 / 7.1.4: every speaker, correlation, Planes mode, LFE, CPU
+    build/Sublime7Dev_artefacts/Release/Sublime7Dev sursweep [--quick]  # 5.1 every program + rebuild time, ms captures, every Propagation mode, flip / feed centre, trim Off, rates / Low CPU / half rate / quad / LCR / 9.1.6 with CPU
+    build/Sublime7Dev_artefacts/Release/Sublime7Dev weave                 # Weave: convolver vs direct, held tones, CPU and heap stereo + 7.1.4
+    build/Sublime7Dev_artefacts/Release/Sublime7Dev golden --out f.f32  # 9 stereo scenes as raw floats; cmp before / after a refactor
+    build/Sublime7Dev_artefacts/Release/Sublime7Dev vst3 --path ~/.vst3/"Sublime7.vst3"   # also quad / 5.1 / 7.1 / 7.1.2 / 7.1.4 buses

@@ -1,0 +1,12 @@
+build/
+build-private/
+resources/ir/
+src/gui/private/
+
+# Entwicklung / lokale Arbeitsdateien
+.claude/
+compare/
+*.log
+__pycache__/
+*.pyc
+.DS_Store
