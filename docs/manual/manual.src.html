@@ -244,19 +244,19 @@
 <p>The menu under <b>GR</b> chooses what is ducked: <b>Late</b> (the default) ducks the tail and leaves the early reflections, which keep the source in its room; <b>Wet</b> ducks the whole reverb. <b>Triggered By</b> picks the main input or the sidechain input, and <b>Attack</b> is 0 (instant), 1, 5, 10, 25, 50, 100 or 250 ms.</p>
 
 <h2 id="a-options">6.4 Options menu</h2>
-<p>Click the gear at the top right. The choices under <b>View</b> and <b>Colour</b> apply to every instance.</p>
+<p>Click the gear at the top right. The choices under <b>All Instances</b> are shared by every Sublime7; the ones under <b>This Instance</b> are not. Entries with an arrow open a submenu.</p>
 <table class="r">
   <tr><th>Option</th><th>Applies to</th><th>What it does</th></tr>
   <tr><td>Light Theme</td><td>every instance</td><td>Switches from the dark look to a light one. It works with every colour.</td></tr>
   <tr><td>Colour: Auto</td><td>every instance</td><td>The default: each category has its own colour, and the plugin follows the program you load. Halls are violet, Plates sky, Rooms amber, Chambers tomato, Ambiences mint, Spaces pink and Nonlin lime. A second bank has the colour of the first.</td></tr>
   <tr><td>Violet, Sky, Amber, Tomato, Mint, Pink, Lime</td><td>every instance</td><td>One colour for every category.</td></tr>
-  <tr><td>Start With (the current program)</td><td>every instance</td><td>New instances start with the program you have open. <b>Start With The Default Program</b> clears the choice.</td></tr>
-  <tr><td>Mix 100 % Wet</td><td>every instance</td><td>New instances start at 100&nbsp;% wet, for use on sends.</td></tr>
+  <tr><td>New Instances: Start With (the current program)</td><td>every instance</td><td>New instances start with the program you have open. <b>Start With The Default Program</b> clears the choice.</td></tr>
+  <tr><td>New Instances: Mix 100 % Wet</td><td>every instance</td><td>New instances start at 100&nbsp;% wet, for use on sends.</td></tr>
   <tr><td>Weave: Smooth: 1.0, Fast: 0.5</td><td>this instance</td><td>How Weave moves between the captures; the number is the fade time in seconds. Smooth (the default) is an even fade once a second, never to the same capture twice in a row. Fast fades every 48 blocks of 512 samples (0.512 s at 48&nbsp;kHz, less at higher sample rates), moves the level slightly and may stay on a capture.</td></tr>
-  <tr><td>Large Blocks</td><td>this instance</td><td>Convolves in blocks of 2048 samples: much less CPU at small buffer sizes and the same sound, Weave included. Adds 2048 samples of latency (about 43 ms at 48 kHz), reported to the host.</td></tr>
-  <tr><td>Low CPU</td><td>this instance</td><td>Convolves in large blocks without Weave: less CPU, about 85 ms of latency (reported to the host).</td></tr>
-  <tr><td>Half Rate Convolution</td><td>this instance</td><td>Convolves at half the sample rate: less CPU, less top end. Useful at 88.2 kHz and above.</td></tr>
-  <tr><td>Crossfeed To Centre, Mono Input To Centre, Flip Side / Rear</td><td>surround tracks</td><td>See 8.2.</td></tr>
+  <tr><td>CPU: Large Blocks</td><td>this instance</td><td>Convolves in blocks of 2048 samples: much less CPU at small buffer sizes and the same sound, Weave included. Adds 2048 samples of latency (about 43 ms at 48 kHz), reported to the host.</td></tr>
+  <tr><td>CPU: Low CPU</td><td>this instance</td><td>Convolves in large blocks without Weave: less CPU, about 85 ms of latency (reported to the host).</td></tr>
+  <tr><td>CPU: Half Rate Convolution</td><td>this instance</td><td>Convolves at half the sample rate: less CPU, less top end. Useful at 88.2 kHz and above.</td></tr>
+  <tr><td>Surround: Crossfeed To Centre, Mono Input To Centre, Flip Side / Rear</td><td>surround tracks</td><td>See 8.2.</td></tr>
   <tr><td>LiquidSonics Captures</td><td>every instance</td><td>Shows the folder in use and the steps to add the captures (2.1).</td></tr>
   <tr><td>About Sublime7</td><td></td><td>The version, the credits, and links to the website and the source code.</td></tr>
   <tr><td>Keep On Program Change</td><td>every instance</td><td>Control groups that keep their settings when you change program.</td></tr>
@@ -293,7 +293,7 @@
   <tr><td>Clustered Localise</td><td>Only neighbouring pairs feed each other.</td></tr>
   <tr><td>Propagation Off</td><td>No crossfeed at all, and each speaker plays only the reverb of its own input side.</td></tr>
 </table>
-<p>Three switches are in the options menu (the gear):</p>
+<p>Three switches are in the options menu (the gear), under <b>Surround</b>:</p>
 <table class="keep r">
   <tr><th>Option</th><th>Range</th><th>What it does</th></tr>
   <tr><td>Crossfeed To Centre</td><td>on / off</td><td>The crossfeed also reaches the centre speaker. On by default.</td></tr>

@@ -1098,47 +1098,51 @@ void HexGui::openOptionsMenu()
 {
     if (! host.hasNativeMenus()) return;
     static constexpr int kOptionId = 2000, kParamId = 3000, kCapturesId = 4000, kAboutId = 4001;
+    auto choice = [this] (const std::string& name, int which) { return MenuItem { name, kOptionId + which, host.option (which) }; };
+    auto group = [] (const std::string& name, std::vector<MenuItem> children) { return MenuItem { name, 0, false, false, false, std::move (children) }; };
     std::vector<MenuItem> items;
+    items.push_back ({ "All Instances", 0, false, true });
     if (kFlow)
     {
-        items.push_back ({ "View (all instances)", 0, false, true });
-        items.push_back ({ "Light Theme", kOptionId + GuiOptions::kLight, host.option (GuiOptions::kLight), false });
-        items.push_back ({ "Colour (all instances)", 0, false, true });
-        items.push_back ({ "Auto: Follows The Category", kOptionId + GuiOptions::kColour0, host.option (GuiOptions::kColour0), false });
+        items.push_back (choice ("Light Theme", GuiOptions::kLight));
+        std::vector<MenuItem> colours { choice ("Auto: Follows The Category", GuiOptions::kColour0) };
+        std::string current = "Auto";
         for (int i = 1; i <= kNumAccents; ++i)
-            items.push_back ({ accentName (i), kOptionId + GuiOptions::kColour0 + i, host.option (GuiOptions::kColour0 + i), false });
+        {
+            colours.push_back (choice (accentName (i), GuiOptions::kColour0 + i));
+            if (colours.back().checked) current = accentName (i);
+        }
+        items.push_back (group ("Colour: " + current, std::move (colours)));
     }
-    items.push_back ({ "New Instances (all instances)", 0, false, true });
+    std::vector<MenuItem> fresh;
     if (bank.captures)
     {
         const std::string current = bank.programs[std::max (0, std::min (bank.numPrograms - 1, prog))].name;
-        items.push_back ({ "Start With " + current, kOptionId + GuiOptions::kStartCurrent, host.option (GuiOptions::kStartCurrent), false });
-        items.push_back ({ "Start With The Default Program", kOptionId + GuiOptions::kStartBuiltIn, host.option (GuiOptions::kStartBuiltIn), false });
+        fresh.push_back (choice ("Start With " + current, GuiOptions::kStartCurrent));
+        fresh.push_back (choice ("Start With The Default Program", GuiOptions::kStartBuiltIn));
     }
-    items.push_back ({ "Mix 100 % Wet", kOptionId + GuiOptions::kWet, host.option (GuiOptions::kWet), false });
-    items.push_back ({ "Weave", 0, false, true, kFlow });
-    items.push_back ({ "Smooth: 1.0", kOptionId + GuiOptions::kWeaveSmooth, host.option (GuiOptions::kWeaveSmooth), false });
-    items.push_back ({ "Fast: 0.5", kOptionId + GuiOptions::kWeaveFast, host.option (GuiOptions::kWeaveFast), false });
-    items.push_back ({ "CPU", 0, false, true });
-    items.push_back ({ "Large Blocks (adds latency, keeps Weave)", kOptionId + GuiOptions::kLargeBlocks, host.option (GuiOptions::kLargeBlocks), false });
-    items.push_back ({ "Low CPU (adds latency, no Weave)", kOptionId + GuiOptions::kLowCpu, host.option (GuiOptions::kLowCpu), false });
-    items.push_back ({ "Half Rate Convolution", kOptionId + GuiOptions::kHalfRate, host.option (GuiOptions::kHalfRate), false });
+    fresh.push_back (choice ("Mix 100 % Wet", GuiOptions::kWet));
+    items.push_back (group ("New Instances", std::move (fresh)));
+    std::vector<MenuItem> keep;
+    for (const auto& g : kKeepGroups) keep.push_back ({ g.name, 1 + g.group, host.option (GuiOptions::kKeep0 + g.group) });
+    items.push_back (group ("Keep On Program Change", std::move (keep)));
+    items.push_back ({ "This Instance", 0, false, true });
+    items.push_back (group (host.option (GuiOptions::kWeaveFast) ? "Weave: Fast" : "Weave: Smooth",
+                            { choice ("Smooth: 1.0", GuiOptions::kWeaveSmooth), choice ("Fast: 0.5", GuiOptions::kWeaveFast) }));
+    items.push_back (group ("CPU", { choice ("Large Blocks (adds latency, keeps Weave)", GuiOptions::kLargeBlocks),
+                                     choice ("Low CPU (adds latency, no Weave)", GuiOptions::kLowCpu),
+                                     choice ("Half Rate Convolution", GuiOptions::kHalfRate) }));
     if (surroundView())
-    {
-        items.push_back ({ "Surround", 0, false, true });
-        items.push_back ({ "Crossfeed To Centre", kParamId + GuiSurround::kToCentre, get (GuiSurround::kToCentre) >= 0.5f, false });
-        items.push_back ({ "Mono Input To Centre", kParamId + GuiSurround::kHardCentre, get (GuiSurround::kHardCentre) >= 0.5f, false });
-        items.push_back ({ "Flip Side / Rear", kParamId + GuiSurround::kFlip, get (GuiSurround::kFlip) >= 0.5f, false });
-    }
+        items.push_back (group ("Surround", { { "Crossfeed To Centre", kParamId + GuiSurround::kToCentre, get (GuiSurround::kToCentre) >= 0.5f },
+                                              { "Mono Input To Centre", kParamId + GuiSurround::kHardCentre, get (GuiSurround::kHardCentre) >= 0.5f },
+                                              { "Flip Side / Rear", kParamId + GuiSurround::kFlip, get (GuiSurround::kFlip) >= 0.5f } }));
     if (kFlow)
     {
         items.push_back ({ "Sublime7", 0, false, true });
-        items.push_back ({ bank.captures ? "LiquidSonics Captures ..." : "Add The LiquidSonics Captures ...", kCapturesId, false, false });
-        items.push_back ({ "About Sublime7 ...", kAboutId, false, false });
+        items.push_back ({ bank.captures ? "LiquidSonics Captures ..." : "Add The LiquidSonics Captures ...", kCapturesId });
+        items.push_back ({ "About Sublime7 ...", kAboutId });
     }
-    items.push_back ({ "Keep On Program Change (all instances)", 0, false, true, true });
-    for (const auto& g : kKeepGroups) items.push_back ({ g.name, 1 + g.group, host.option (GuiOptions::kKeep0 + g.group), false });
-    popup (items, gsx (785), gsy (40), 260 * sc, 0, [this] (int id) {
+    popup (items, gsx (785), gsy (40), 200 * sc, 0, [this] (int id) {
         if (id == kCapturesId) setupOpen = true;
         else if (id == kAboutId) aboutOpen = true;
         else if (id >= kParamId) toggleParam (id - kParamId);

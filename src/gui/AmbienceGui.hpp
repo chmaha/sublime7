@@ -68,6 +68,7 @@ struct MenuItem
     bool checked = false;
     bool header = false;
     bool newColumn = false;
+    std::vector<MenuItem> children = {};
 };
 
 class GuiHost

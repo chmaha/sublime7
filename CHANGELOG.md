@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.1 (2026-12-16)
+
+- The gear menu is one narrow column again. It had become very wide in 1.8.0. Colour, New Instances, Keep On Program Change, Weave, CPU and Surround are now submenus, and Colour and Weave show the current choice.
+
 ## 1.8.0 (2026-12-16)
 
 - Every category has its own colour: Halls violet, Plates sky, Rooms amber, Chambers tomato, Ambiences mint, Spaces pink, Nonlin lime. The new default, **Auto**, follows the program you load.

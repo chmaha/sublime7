@@ -632,14 +632,19 @@ bool SublimeEditor::showMenu (const std::vector<ambience::MenuItem>& items, doub
     menuLook.setColour (PopupMenu::highlightedBackgroundColourId, Colour (hiBg));
     menuLook.setColour (PopupMenu::highlightedTextColourId, Colour (hiFg));
     menuLook.setColour (PopupMenu::headerTextColourId, Colour (head));
-    PopupMenu m;
-    m.setLookAndFeel (&menuLook);
-    for (const auto& it : items)
-    {
-        if (it.newColumn) m.addColumnBreak();
-        if (it.header) m.addSectionHeader (it.text);
-        else m.addItem (it.id, it.text, true, it.checked);
-    }
+    std::function<PopupMenu (const std::vector<ambience::MenuItem>&)> build = [&] (const std::vector<ambience::MenuItem>& list) {
+        PopupMenu m;
+        m.setLookAndFeel (&menuLook);
+        for (const auto& it : list)
+        {
+            if (it.newColumn) m.addColumnBreak();
+            if (it.header) m.addSectionHeader (it.text);
+            else if (! it.children.empty()) m.addSubMenu (it.text, build (it.children));
+            else m.addItem (it.id, it.text, true, it.checked);
+        }
+        return m;
+    };
+    auto m = build (items);
     x /= pixScale; y /= pixScale; w /= pixScale; h /= pixScale;
     const auto area = localAreaToGlobal (Rectangle<int> ((int) x, (int) y, std::max (1, (int) w), std::max (1, (int) h)));
     Component::SafePointer<SublimeEditor> self (this);

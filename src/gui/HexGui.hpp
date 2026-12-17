@@ -40,6 +40,7 @@ public:
     bool wantsTimer() const override { return (tipId >= 0 && ! tipOn) || setupOpen || setupBusy(); }
     void openSetup() { setupOpen = true; }
     bool setupShown() const { return setupOpen; }
+    void openOptionsMenu();
     void openAbout() { aboutOpen = true; }
     bool aboutShown() const { return aboutOpen; }
     void setLookStyle (int s) override { look = s; bgKey[0] = -1; }
@@ -132,7 +133,6 @@ private:
     bool popup (const std::vector<MenuItem>& items, double x, double y, double w, double h, std::function<void (int)> done);
     bool menuUp = false;
     void drawGear (double cx, double cy, bool hov);
-    void openOptionsMenu();
     void openChoiceMenu (int k);
     float defaultOf (int k) const { return host.defaultValue (k); }
     double knobCentre (int k) const { return host.centre (k); }

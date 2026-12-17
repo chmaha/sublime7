@@ -2393,6 +2393,49 @@ int cmdEq()
     return failures == 0 ? 0 : 1;
 }
 
+int cmdMenu (const File& outDir, double rate, int block)
+{
+    sublime::SublimeProcessor proc;
+    proc.setPlayConfigDetails (2, 2, rate, block);
+    proc.prepareToPlay (rate, block);
+    settle (proc, block, rate);
+    std::unique_ptr<AudioProcessorEditor> ed (proc.createEditor());
+    auto* gui = dynamic_cast<sublime::SublimeEditor*> (ed.get());
+    if (gui == nullptr) return 1;
+    outDir.deleteRecursively();
+    outDir.createDirectory();
+    ed->addToDesktop (0);
+    ed->setTopLeftPosition (20, 20);
+    ed->setVisible (true);
+    auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+    wait (400);
+    auto& desk = Desktop::getInstance();
+    auto shots = [&] (const String& name) {
+        for (int i = 0; i < desk.getNumComponents(); ++i)
+        {
+            auto* c = desk.getComponent (i);
+            std::cout << name << " window " << i << ": " << c->getWidth() << " x " << c->getHeight() << std::endl;
+            FileOutputStream os (outDir.getChildFile (name + "-" + String (i) + ".png"));
+            PNGImageFormat().writeImageToStream (c->createComponentSnapshot (c->getLocalBounds()), os);
+        }
+    };
+    gui->getGui().openOptionsMenu();
+    wait (400);
+    shots ("menu");
+    for (int sub = 0; sub < 5; ++sub)
+    {
+        auto press = [&] (int key) { if (auto* m = Component::getCurrentlyModalComponent()) m->keyPressed (KeyPress (key)); wait (250); };
+        if (sub > 0) press (KeyPress::leftKey);
+        press (KeyPress::downKey);
+        if (sub == 0) press (KeyPress::downKey);
+        press (KeyPress::rightKey);
+        shots ("sub" + String (sub));
+    }
+    PopupMenu::dismissAllActiveMenus();
+    wait (100);
+    return 0;
+}
+
 int main (int argc, char* argv[])
 {
     ScopedJuceInitialiser_GUI juce;
@@ -2409,6 +2452,7 @@ int main (int argc, char* argv[])
     if (cmd == "vst3") return cmdVst3 (opt ("--path", ""), rate, opt ("--block", "512").getIntValue());
     if (cmd == "surround") return cmdSurround (rate, opt ("--block", "512").getIntValue());
     if (cmd == "sursweep") return cmdSurAll (rate, opt ("--block", "512").getIntValue(), args.contains ("--quick"));
+    if (cmd == "menu") return cmdMenu (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/menu")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "weave") return cmdWeave();
     if (cmd == "eq") return cmdEq();
     if (cmd == "captures")
