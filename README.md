@@ -17,7 +17,7 @@ Sublime7 plays the free [LiquidSonics](https://www.liquidsonics.com/) captures o
 - **Ducker**: threshold, ratio, attack, release and trim with a gain reduction meter. Ducks only the tail, leaving the early reflections, or the whole reverb, from the main input or the sidechain.
 - **Master Equaliser**: lo cut, three shelf/bell bands and hi cut on the reverb.
 - **Surround**: from quad and 5.1 up to 7.1.4 and 9.1.6. Every speaker pair gets its own decorrelated reverb, with propagation modes, crossfeed, and trim, delay and width for each speaker row. The levels panel turns into per-row input or output meters.
-- Preset files to save and share your settings, separate early, late and VLF meters, tooltips on every control, a dark and a light theme, program automation, and Large Blocks, Low CPU and Half Rate modes.
+- Preset files to save and share your settings, separate early, late and VLF meters, tooltips on every control, a colour for every category (or one of seven for all) in a dark and a light theme, program automation, and Large Blocks, Low CPU and Half Rate modes.
 
 ## Download and install
 
@@ -60,6 +60,6 @@ Sublime7 is by chmaha, with [pschopen](https://github.com/pschopen) as co-author
 - The interface, Weave, surround, the ducker and the Master Equaliser are by chmaha.
 - Convolution, decay rebuilding and most of the advanced DSP come from [Concert7](https://github.com/pschopen/concert7) by pschopen (GPL-3.0-or-later).
 - The LiquidSonics Fusion-IR sources for the Bricasti M7 are not included: Sublime7 plays your own copy. The copyright in the captures rests with Bricasti; LiquidSonics makes them freely available for use in free or commercial convolution products, and any further distribution needs Bricasti's permission. Sublime7 is not affiliated with Bricasti or LiquidSonics.
-- FFTConvolver and AudioFFT (HiFi-LoFi, MIT), JUCE 8, clap-juce-extensions and the CLAP SDK, stb_truetype, and the Fira Sans, Doto, Liberation Sans and League Spartan fonts. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- FFTConvolver and AudioFFT (HiFi-LoFi, MIT), JUCE 8, clap-juce-extensions and the CLAP SDK, stb_truetype, the Fira Sans, Doto, Liberation Sans and League Spartan fonts, and Radix Colors (MIT). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Claude generated some of this code.

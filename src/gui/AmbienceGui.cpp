@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <cstdio>
 
 namespace ambience
@@ -82,6 +83,32 @@ void AmbienceGui::visibleCats()
 
 // Theme
 
+namespace
+{
+constexpr AmbienceGui::Rgb hex (unsigned v) { return { (v >> 16 & 255) / 255.0, (v >> 8 & 255) / 255.0, (v & 255) / 255.0 }; }
+struct Accent { const char* section; const char* name; AmbienceGui::Rgb dark, light; };
+constexpr Accent kAccents[] = {
+    { "Halls",    "Violet", hex (0xbaa7ff), hex (0x6550b9) },
+    { "Plates",   "Sky",    hex (0x75c7f0), hex (0x00749e) },
+    { "Rooms",    "Amber",  hex (0xffca16), hex (0xab6400) },
+    { "Chambers", "Tomato", hex (0xff977d), hex (0xd13415) },
+    { "Ambience", "Mint",   hex (0x58d5ba), hex (0x027864) },
+    { "Spaces",   "Pink",   hex (0xff8dcc), hex (0xc2298a) },
+    { "Nonlin",   "Lime",   hex (0xbde56c), hex (0x5c7c2f) } };
+static_assert (std::size (kAccents) == AmbienceGui::kNumAccents);
+}
+
+const char* AmbienceGui::accentName (int accent) { return kAccents[std::clamp (accent, 1, kNumAccents) - 1].name; }
+
+int AmbienceGui::sectionAccent() const
+{
+    if (! bank.captures || prog < 0 || prog >= bank.numPrograms) return 1;
+    const std::string section = bank.cats[bank.programs[prog].cat];
+    for (int i = 0; i < kNumAccents; ++i)
+        if (section.rfind (kAccents[i].section, 0) == 0) return i + 1;
+    return 1;
+}
+
 void AmbienceGui::menuColours (uint32_t& bg, uint32_t& fg, uint32_t& hiBg, uint32_t& hiFg, uint32_t& head) const
 {
     AmbienceGui& self = const_cast<AmbienceGui&> (*this);
@@ -104,20 +131,27 @@ void AmbienceGui::applyTheme()
            { 0.36, 0.29, 0.28 }, { 0.17, 0.13, 0.125 }, { 0.95, 0.92, 0.92 }, { 0.984, 0.302, 0.267 },
            { 0.12, 0.03, 0.03 }, { 0.25, 0.16, 0.15 } };
 #else
+    const Accent& a = kAccents[std::clamp (colour, 1, kNumAccents) - 1];
+    const Rgb ac = light ? a.light : a.dark;
+    const double mean = (ac.r + ac.g + ac.b) / 3.0;
+    const auto tint = [&] (double grey, double amount) {
+        return Rgb { grey + (ac.r - mean) * amount, grey + (ac.g - mean) * amount, grey + (ac.b - mean) * amount };
+    };
+    const auto towards = [&] (double v, double t) { return Rgb { ac.r + (v - ac.r) * t, ac.g + (v - ac.g) * t, ac.b + (v - ac.b) * t }; };
     if (light)
     {
-        th = { { 0.85, 0.85, 0.88 }, { 1, 0.97, 0.98 }, { 0.89, 0.89, 0.92 }, { 0.55, 0.55, 0.59 },
-               { 0.94, 0.94, 0.96 }, { 0.87, 0.22, 0.39 }, { 0.62, 0.1, 0.25 }, { 0.15, 0.15, 0.17 },
+        th = { tint (0.86, 0.05), { 1, 1, 1 }, { 1, 1, 1 }, { 0.55, 0.55, 0.59 },
+               { 1, 1, 1 }, ac, towards (0, 0.3), { 0.15, 0.15, 0.17 },
                { 0.22, 0.22, 0.25 }, { 0.37, 0.37, 0.41 }, { 0.1, 0.1, 0.11 }, { 0.24, 0.24, 0.25 },
-               { 0.3, 0.3, 0.31 }, { 0.18, 0.18, 0.19 }, { 0.15, 0.15, 0.17 }, { 0.87, 0.22, 0.39 },
-               { 1, 0.97, 0.98 }, { 0.78, 0.78, 0.82 } };
+               { 0.3, 0.3, 0.31 }, { 0.18, 0.18, 0.19 }, { 0.15, 0.15, 0.17 }, ac,
+               { 1, 1, 1 }, tint (0.86, 0.08) };
         return;
     }
-    th = { { 0.169, 0.165, 0.18 }, { 0.063, 0.063, 0.078 }, { 0.094, 0.09, 0.11 }, { 0.45, 0.43, 0.5 },
-           { 0.075, 0.067, 0.09 }, { 0.624, 0.478, 0.976 }, { 0.79, 0.71, 1 }, { 0.91, 0.906, 0.918 },
+    th = { tint (0.171, 0.044), tint (0.068, 0.05), tint (0.098, 0.058), tint (0.46, 0.2),
+           tint (0.077, 0.063), ac, towards (1, 0.45), { 0.91, 0.906, 0.918 },
            { 0.78, 0.776, 0.784 }, { 0.522, 0.518, 0.537 }, { 0.063, 0.063, 0.078 }, { 0.2, 0.2, 0.2 },
-           { 0.26, 0.26, 0.27 }, { 0.14, 0.14, 0.15 }, { 0.91, 0.906, 0.918 }, { 0.624, 0.478, 0.976 },
-           { 0.07, 0.04, 0.14 }, { 0.22, 0.21, 0.27 } };
+           { 0.26, 0.26, 0.27 }, { 0.14, 0.14, 0.15 }, { 0.91, 0.906, 0.918 }, ac,
+           tint (0.075, 0.15), tint (0.233, 0.18) };
 #endif
 }
 

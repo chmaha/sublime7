@@ -136,6 +136,9 @@ public:
     virtual void setLookStyle (int) {}
 
     struct Rgb { double r, g, b; };
+    static constexpr int kNumAccents = 7;
+    static const char* accentName (int accent);
+    int accent() const { return colour; }
 
 protected:
     struct Theme
@@ -148,6 +151,7 @@ protected:
     float get (int k) const { return host.param (k); }
 
     void applyTheme();
+    int sectionAccent() const;
     void rspan (double x0, double y0, double x1, double y1, double rad, double yc);
     void span (double lx, double rx, int j, double a);
     void frr (double x0, double y0, double x1, double y1, double rad, Rgb c, double a);
@@ -182,6 +186,7 @@ protected:
     double sc = 1, ox = 0;
     int cw0 = -1, ch0 = -1;
     bool themeReady = false, light = false;
+    int colour = 1;
     bool staticDirty = true;
     int fontScaleKey = -1;
 

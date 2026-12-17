@@ -25,7 +25,7 @@
   <p class="sub">Convolution Reverb</p>
   <p class="weave">with Weave technology</p>
   <p class="tag">221 true stereo programs from LiquidSonics&rsquo; free captures of the Bricasti M7, alive with Weave, rebuilt to any decay, shaped with one page of advanced controls and a Master Equaliser, with surround up to 9.1.6. Free and open source.</p>
-  <img src="../img/hero.webp" alt="Sublime7">
+  <img src="../img/violet/hero.webp" alt="Sublime7">
   <div class="foot"><span>VST3 &middot; CLAP &middot; AU</span><span>Linux &middot; Windows &middot; macOS</span></div>
 </section>
 
@@ -112,7 +112,7 @@
 <h1 id="window"><span class="num">3</span> The main window</h1>
 <p>The window reads from left to right like the signal: early reflections, the late tail, the output stage and the meters. The bar along the bottom opens the Advanced Controls and the Master Equaliser. Drag the corner of the window to resize it.</p>
 <figure class="annotated">
-  <img src="../img/main.webp" alt="Annotated main window">
+  <img src="../img/violet/main.webp" alt="Annotated main window">
 @MARKS@
 </figure>
 <ol class="legend">
@@ -208,7 +208,7 @@
 
 <h1 id="advanced"><span class="num">6</span> Advanced Controls</h1>
 <p>Click <b>Advanced Controls</b> (or the arrow in the middle of the bottom bar) to open the panel. Everything is on one page. The section on the right switches between <b>Decay Multipliers</b>, <b>Ducker</b> and, on a surround track, <b>Surround</b> (chapter 8): click its name.</p>
-<figure class="panel"><img src="../img/panel-advanced.webp" alt="Advanced Controls"></figure>
+<figure class="panel"><img src="../img/violet/panel-advanced.webp" alt="Advanced Controls"></figure>
 
 <h2 id="a-left">6.1 Reflections, Delay and Roll-off</h2>
 <table class="keep r">
@@ -231,7 +231,7 @@
 <p>Programs start at their factory multipliers and crossovers.</p>
 
 <h2 id="a-duck">6.3 Ducker</h2>
-<figure class="panel"><img src="../img/panel-ducker.webp" alt="Ducker"></figure>
+<figure class="panel"><img src="../img/violet/panel-ducker.webp" alt="Ducker"></figure>
 <p>The ducker turns the reverb down while the input plays and lets it bloom in the gaps. The power icon beside its name switches it on.</p>
 <table class="keep r">
   <tr><th>Control</th><th>Range</th><th>What it does</th></tr>
@@ -244,9 +244,12 @@
 <p>The menu under <b>GR</b> chooses what is ducked: <b>Late</b> (the default) ducks the tail and leaves the early reflections, which keep the source in its room; <b>Wet</b> ducks the whole reverb. <b>Triggered By</b> picks the main input or the sidechain input, and <b>Attack</b> is 0 (instant), 1, 5, 10, 25, 50, 100 or 250 ms.</p>
 
 <h2 id="a-options">6.4 Options menu</h2>
-<p>Click the gear at the top right. <b>Light Theme</b> switches every instance from the dark violet look to a light one.</p>
+<p>Click the gear at the top right. The choices under <b>View</b> and <b>Colour</b> apply to every instance.</p>
 <table class="r">
   <tr><th>Option</th><th>Applies to</th><th>What it does</th></tr>
+  <tr><td>Light Theme</td><td>every instance</td><td>Switches from the dark look to a light one. It works with every colour.</td></tr>
+  <tr><td>Colour: Auto</td><td>every instance</td><td>The default: each category has its own colour, and the plugin follows the program you load. Halls are violet, Plates sky, Rooms amber, Chambers tomato, Ambiences mint, Spaces pink and Nonlin lime. A second bank has the colour of the first.</td></tr>
+  <tr><td>Violet, Sky, Amber, Tomato, Mint, Pink, Lime</td><td>every instance</td><td>One colour for every category.</td></tr>
   <tr><td>Start With (the current program)</td><td>every instance</td><td>New instances start with the program you have open. <b>Start With The Default Program</b> clears the choice.</td></tr>
   <tr><td>Mix 100 % Wet</td><td>every instance</td><td>New instances start at 100&nbsp;% wet, for use on sends.</td></tr>
   <tr><td>Weave: Smooth: 1.0, Fast: 0.5</td><td>this instance</td><td>How Weave moves between the captures; the number is the fade time in seconds. Smooth (the default) is an even fade once a second, never to the same capture twice in a row. Fast fades every 48 blocks of 512 samples (0.512 s at 48&nbsp;kHz, less at higher sample rates), moves the level slightly and may stay on a capture.</td></tr>
@@ -261,7 +264,7 @@
 
 <h1 id="eq"><span class="num">7</span> Master Equaliser</h1>
 <p>Click <b>Master Equaliser</b> on the bottom bar to open it; the power icon beside it switches the whole equaliser on and off. It works on the reverb only, after every other stage, and each band has its own switch. Moving a control switches its band and the equaliser on. The filters follow analogue curves up to the top of the range, at every sample rate.</p>
-<figure class="panel"><img src="../img/panel-eq.webp" alt="Master Equaliser"></figure>
+<figure class="panel"><img src="../img/violet/panel-eq.webp" alt="Master Equaliser"></figure>
 <table class="keep r">
   <tr><th>Band</th><th>Range</th><th>What it does</th></tr>
   <tr><td>Lo Cut</td><td>20 Hz to 12 kHz</td><td>High-pass filter.</td></tr>
@@ -277,7 +280,7 @@
 <p>Supported outputs: LCR, quad, 5.0, 5.1, 6.0, 7.0, 7.1, 5.1.2, 5.0.4, 5.1.4, 7.0.2, 7.1.2, 7.0.4, 7.1.4, 7.0.6, 7.1.6, 9.0.4, 9.1.4, 9.0.6 and 9.1.6, in VST3 and CLAP (up to 16 channels). The input can be the same layout, a narrower one, stereo or mono. A mono source plays as a phantom centre in left and right, or from the centre speaker with Mono Input To Centre.</p>
 <p>The speakers are grouped in rows: <b>Front</b> (L, R), <b>Centre</b> (C), <b>Wide</b> (the wide pair of 9.x layouts), <b>Side</b> (the side pair of 7.x layouts), <b>Rear</b> (the surround pair of 5.x layouts, the rear pair of 7.x layouts) and <b>Height</b> (every overhead speaker). Each row has its own wet trim, delay and width (8.3).</p>
 <h2 id="propagation">8.2 Propagation and crossfeed</h2>
-<figure class="panel"><img src="../img/panel-surround.webp" alt="Surround page"></figure>
+<figure class="panel"><img src="../img/violet/panel-surround.webp" alt="Surround page"></figure>
 <p>The Surround section appears in the Advanced Controls on a surround track. Propagation decides how the reverb of each speaker pair spreads into the others, as sound would in a room. The amount is set by Crossfeed (Off to +3 dB) and the time it takes by Crossfeed Delay (0 to 100 ms).</p>
 <table class="modes">
   <tr><th>Propagation</th><th>What it does</th></tr>
@@ -299,8 +302,8 @@
 </table>
 <h2 id="surmeters">8.3 Surround meters and the wet mix</h2>
 <p>On a surround track the Levels card shows one meter per speaker row, with EARLY, LATE and VLF meters for all speakers below. The menu at the top of the card switches between five views: <b>Input</b> and <b>Output</b> meters per row, and <b>Wet Trim</b> (Off to +12 dB), <b>Wet Delay</b> (0 to 50 ms) and <b>Wet Width</b> (0 to 200&nbsp;%) per row as sliders. Width does not apply to the single centre speaker.</p>
-<figure><img src="../img/main-surround.webp" alt="Output meters per speaker row"><figcaption>Output meters per speaker row on a 7.1.4 track.</figcaption></figure>
-<figure><img src="../img/main-surround-wet.webp" alt="Wet Trim per speaker row"><figcaption>The Wet Trim view: one slider per speaker row.</figcaption></figure>
+<figure><img src="../img/violet/main-surround.webp" alt="Output meters per speaker row"><figcaption>Output meters per speaker row on a 7.1.4 track.</figcaption></figure>
+<figure><img src="../img/violet/main-surround-wet.webp" alt="Wet Trim per speaker row"><figcaption>The Wet Trim view: one slider per speaker row.</figcaption></figure>
 
 <h1 id="presets"><span class="num">9</span> Presets</h1>
 <p>A project saves every setting of Sublime7 by itself. To use settings in another project, or to share them, save them as a preset file: the button with the arrow pointing <b>up</b>, to the right of the program display, saves, and the one with the arrow pointing <b>down</b> loads.</p>
@@ -334,6 +337,7 @@
   <li><b>JUCE</b> 8, used under the AGPL-3.0; <b>clap-juce-extensions</b> and the <b>CLAP</b> SDK, MIT licence.</li>
   <li><b>stb_truetype</b> by Sean Barrett, public domain or MIT.</li>
   <li>Fonts <b>Fira Sans</b>, <b>Doto</b>, <b>Liberation Sans</b> and <b>League Spartan</b> (the title lettering), SIL Open Font License 1.1.</li>
+  <li>Colours from <b>Radix Colors</b>, MIT licence.</li>
   <li>The interface, the processing after the convolution (ducker, Master Equaliser) and surround are by chmaha. Claude generated some of this code.</li>
 </ul>
 <p class="muted">VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Unit and macOS are trademarks of Apple Inc. All other names belong to their owners and are used only to describe compatibility and sources. Every installer carries the full licence texts.</p>

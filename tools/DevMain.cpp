@@ -859,7 +859,7 @@ int cmdImport (const File& outDir, const File& archive, double rate, int block)
     return failures;
 }
 
-int cmdGui (const File& outDir, double rate, int block, float shotScale, bool light)
+int cmdGui (const File& outDir, double rate, int block, float shotScale, bool light, int colour)
 {
     MessageManager::getInstance();
     int failures = 0;
@@ -926,6 +926,34 @@ int cmdGui (const File& outDir, double rate, int block, float shotScale, bool li
         ed->setOption (O::kLight, light);
         if (corner[0].getBrightness() > 0.3f || corner[1].getBrightness() < 0.7f) fail ("light theme");
         if (! light) ed->setOption (O::kLight, saved);
+    }
+    if (colour >= 0) ed->setOption (ambience::GuiOptions::kColour0 + colour, true);
+    else
+    {
+        namespace O = ambience::GuiOptions;
+        const int start = proc.getCurrentProgram(), saved = proc.getShared().getColour();
+        const auto& programs = proc.library().getPrograms();
+        StringArray seen;
+        ed->setOption (O::kColour0, true);
+        for (int i = 0; i < (int) programs.size(); ++i)
+        {
+            const String section = programs[(size_t) i].category.retainCharacters ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+            if (seen.contains (section)) continue;
+            proc.setCurrentProgram (i);
+            settle (proc, block, rate);
+            shot ("colour-" + section.toLowerCase());
+            seen.add (section);
+            if (gui.accent() != seen.size()) fail ("colour of " + section + " on Auto: " + String (gui.accent()));
+        }
+        for (int c = 1; c <= ambience::AmbienceGui::kNumAccents; ++c)
+        {
+            ed->setOption (O::kColour0 + c, true);
+            ed->tick();
+            ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            if (gui.accent() != c || ! ed->option (O::kColour0 + c) || ed->option (O::kColour0)) fail ("fixed colour " + String (c));
+        }
+        ed->setOption (O::kColour0 + saved, true);
+        proc.setCurrentProgram (start);
     }
     settle (proc, block, rate);
     shot ("collapsed");
@@ -2399,7 +2427,7 @@ int main (int argc, char* argv[])
     if (cmd == "levels") return cmdLevels (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/levels")), rate,
                                            opt ("--block", "512").getIntValue());
     if (cmd == "import") return cmdImport (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/import")), File (opt ("--archive", "")), rate, opt ("--block", "512").getIntValue());
-    if (cmd == "gui") return cmdGui (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/gui")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue(), opt ("--theme", "violet") == "light");
+    if (cmd == "gui") return cmdGui (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/gui")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue(), opt ("--theme", "violet") == "light", opt ("--colour", "-1").getIntValue());
 
     std::cout << "sublime7-dev start [--ls folder] | plugin | gui | surround | sursweep | weave | eq | captures | levels | import --archive file | blocks | vst3 --path file  [--block n] [--rate hz]"
               << std::endl;

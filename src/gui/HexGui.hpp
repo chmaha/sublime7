@@ -14,7 +14,7 @@ namespace ambience
 
 // kStartCurrent: the current program is the start program (setting it on makes it so); kStartBuiltIn: no start
 // program chosen (setting it on clears the choice); kWet: Mix at 100 % wet by default
-namespace GuiOptions { enum { kLowCpu = 0, kHalfRate = 1, kLight = 2, kStartCurrent = 3, kStartBuiltIn = 4, kWet = 5, kLargeBlocks = 6, kWeaveSmooth = 7, kWeaveFast = 8, kKeep0 = 100 }; }
+namespace GuiOptions { enum { kLowCpu = 0, kHalfRate = 1, kLight = 2, kStartCurrent = 3, kStartBuiltIn = 4, kWet = 5, kLargeBlocks = 6, kWeaveSmooth = 7, kWeaveFast = 8, kColour0 = 20, kKeep0 = 100 }; }
 namespace GuiMeters { enum { kBase = 150, kIn = 0, kOut, kEarly, kLate, kVlf, kLevels, kOutRow0 = kLevels, kInRow0 = kOutRow0 + 6, kMask = kInRow0 + 6, kChannels, kGr, kNum }; }
 namespace GuiSurround { enum { kMode = 7, kXfeed = 8, kXdelay = 15, kToCentre = 16, kHardCentre = 30, kFlip = 66, kTrim0 = 82, kDelay0 = 88, kWidth0 = 94, kNumRows = 6 }; }
 namespace GuiParams { enum { kEarlyLate = 37, kEqOn = 47, kCount = 150 }; }

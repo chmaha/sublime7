@@ -728,7 +728,16 @@ void HexGui::draw (Gfx& g, int width, int height)
         g.setFontFace (fTab, 17 * sc, 2);
     }
     const bool wantLight = kFlow && host.option (GuiOptions::kLight);
-    if (! themeReady || wantLight != light) { light = wantLight; applyTheme(); makePalette(); themeReady = true; }
+    int wantColour = kFlow ? sectionAccent() : 1;
+    for (int i = 1; kFlow && i <= kNumAccents; ++i) if (host.option (GuiOptions::kColour0 + i)) wantColour = i;
+    if (! themeReady || wantLight != light || wantColour != colour)
+    {
+        light = wantLight;
+        colour = wantColour;
+        applyTheme();
+        makePalette();
+        themeReady = true;
+    }
     if (prog != lprog || cat == 0) { syncCategory(); lprog = prog; }
     layout();
     if (kFlow) drawFlow(); else drawClassic (width, height);
@@ -950,7 +959,8 @@ void HexGui::drawAbout()
         { "JUCE 8", "Raw Material Software, AGPL-3.0" },
         { "CLAP, clap-juce-extensions", "free-audio, MIT licence" },
         { "stb_truetype", "Sean Barrett, public domain or MIT licence" },
-        { "Fonts", "Fira Sans, Doto, Liberation Sans, League Spartan, SIL Open Font License 1.1" } };
+        { "Fonts", "Fira Sans, Doto, Liberation Sans, League Spartan, SIL Open Font License 1.1" },
+        { "Colours", "Radix Colors, MIT licence" } };
     fillRect (0, 0, kW, designHeight(), { 0, 0, 0 }, 0.55);
     roundRect (kSetupX0 - 1, kSetupY0 - 1, kSetupX1 + 1, kSetupY1 + 1, 11, th.pe, 1);
     roundRect (kSetupX0, kSetupY0, kSetupX1, kSetupY1, 10, mulc (th.pn, 1.05), 1);
@@ -965,7 +975,7 @@ void HexGui::drawAbout()
     {
         text (x, y, c[0], fUi, th.t1, 1, 0);
         text (x + 180, y, c[1], fUi, th.t3, 1, 0);
-        y += 23;
+        y += 21;
     }
     text (x, kSetupY0 + 304, "The copyright in the captures rests with Bricasti. Not affiliated with Bricasti or LiquidSonics.", fSmall, th.t3, 1, 0);
     drawButton (x, y0, x + 110, y1, "WEBSITE", false, hot == 961);
@@ -1093,6 +1103,10 @@ void HexGui::openOptionsMenu()
     {
         items.push_back ({ "View (all instances)", 0, false, true });
         items.push_back ({ "Light Theme", kOptionId + GuiOptions::kLight, host.option (GuiOptions::kLight), false });
+        items.push_back ({ "Colour (all instances)", 0, false, true });
+        items.push_back ({ "Auto: Follows The Category", kOptionId + GuiOptions::kColour0, host.option (GuiOptions::kColour0), false });
+        for (int i = 1; i <= kNumAccents; ++i)
+            items.push_back ({ accentName (i), kOptionId + GuiOptions::kColour0 + i, host.option (GuiOptions::kColour0 + i), false });
     }
     items.push_back ({ "New Instances (all instances)", 0, false, true });
     if (bank.captures)
@@ -1102,7 +1116,7 @@ void HexGui::openOptionsMenu()
         items.push_back ({ "Start With The Default Program", kOptionId + GuiOptions::kStartBuiltIn, host.option (GuiOptions::kStartBuiltIn), false });
     }
     items.push_back ({ "Mix 100 % Wet", kOptionId + GuiOptions::kWet, host.option (GuiOptions::kWet), false });
-    items.push_back ({ "Weave", 0, false, true });
+    items.push_back ({ "Weave", 0, false, true, kFlow });
     items.push_back ({ "Smooth: 1.0", kOptionId + GuiOptions::kWeaveSmooth, host.option (GuiOptions::kWeaveSmooth), false });
     items.push_back ({ "Fast: 0.5", kOptionId + GuiOptions::kWeaveFast, host.option (GuiOptions::kWeaveFast), false });
     items.push_back ({ "CPU", 0, false, true });
@@ -1129,7 +1143,8 @@ void HexGui::openOptionsMenu()
         else if (id == kAboutId) aboutOpen = true;
         else if (id >= kParamId) toggleParam (id - kParamId);
         else if (id == kOptionId + GuiOptions::kStartCurrent || id == kOptionId + GuiOptions::kStartBuiltIn
-                 || id == kOptionId + GuiOptions::kWeaveSmooth || id == kOptionId + GuiOptions::kWeaveFast)
+                 || id == kOptionId + GuiOptions::kWeaveSmooth || id == kOptionId + GuiOptions::kWeaveFast
+                 || (id >= kOptionId + GuiOptions::kColour0 && id <= kOptionId + GuiOptions::kColour0 + kNumAccents))
             host.setOption (id - kOptionId, true);  // a choice, not a toggle
         else if (id >= kOptionId) host.setOption (id - kOptionId, ! host.option (id - kOptionId));
         else if (id > 0) host.setOption (GuiOptions::kKeep0 + id - 1, ! host.option (GuiOptions::kKeep0 + id - 1));
@@ -1231,13 +1246,13 @@ void HexGui::drawEqFlow()
 void HexGui::drawFlowBackground (int width, int height)
 {
     Gfx& g = *gfx;
-    const int key[4] = { width, height, expanded ? 1 : 0, light ? 1 : 0 };
-    if (std::equal (key, key + 4, bgKey))
+    const int key[5] = { width, height, expanded ? 1 : 0, light ? 1 : 0, colour };
+    if (std::equal (key, key + 5, bgKey))
     {
         g.blit (7);
         return;
     }
-    std::copy (key, key + 4, bgKey);
+    std::copy (key, key + 5, bgKey);
     g.setImage (7, width, height);
     g.setDest (7);
     const double hb = 60;

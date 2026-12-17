@@ -33,6 +33,8 @@ public:
     void setKeptGroups (concert7::GroupMask mask);
     bool isLightTheme() const { return lightTheme.load (std::memory_order_relaxed); }
     void setLightTheme (bool on);
+    int getColour() const { return colour.load (std::memory_order_relaxed); }
+    void setColour (int c);
     bool isKept (concert7::ParamGroup g) const { return (getKeptGroups() & concert7::groupBit (g)) != 0; }
     // program a new instance starts with (empty = the built-in default, Amsterdam Hall)
     juce::String getStartProgramId() const;
@@ -44,6 +46,7 @@ public:
 private:
     Library none, captures;
     std::atomic<bool> capturesReady { false }, lightTheme { false }, wetByDefault { false };
+    std::atomic<int> colour { 0 };
     bool levelsOn = true;
     CapturesInstaller installer;
     std::unique_ptr<juce::PropertiesFile> settings;

@@ -3,6 +3,7 @@
 
 #include "Shared.h"
 #include "sublime/BuiltinLevels.h"
+#include "gui/AmbienceGui.hpp"
 
 using namespace juce;
 
@@ -93,6 +94,7 @@ Shared::Shared()
     levelsOn = ! SystemStats::getEnvironmentVariable ("SUBLIME7_LEVELS", {}).equalsIgnoreCase ("off");
     settings = std::make_unique<PropertiesFile> (settingsOptions());
     lightTheme = settings->getBoolValue ("lightTheme", false);
+    colour = jlimit (0, ambience::AmbienceGui::kNumAccents, settings->getIntValue ("colour", 0));
     wetByDefault = settings->getBoolValue ("wetByDefault", false);
     const auto folder = findCaptures (File (settings->getValue ("capturesFolder")));
     if (folder != File())
@@ -166,6 +168,14 @@ void Shared::setLightTheme (bool on)
     std::lock_guard<std::mutex> lk (lock);
     lightTheme = on;
     settings->setValue ("lightTheme", on);
+    settings->saveIfNeeded();
+}
+
+void Shared::setColour (int c)
+{
+    std::lock_guard<std::mutex> lk (lock);
+    colour = c;
+    settings->setValue ("colour", c);
     settings->saveIfNeeded();
 }
 

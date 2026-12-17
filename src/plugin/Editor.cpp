@@ -494,6 +494,7 @@ bool SublimeEditor::option (int which) const
     if (which == kStartCurrent) return proc.getShared().getStartProgramId() == proc.getPresetId();
     if (which == kStartBuiltIn) return proc.getShared().getStartProgramId().isEmpty();
     if (which == kWet) return proc.getShared().isWetByDefault();
+    if (which >= kColour0 && which <= kColour0 + ambience::AmbienceGui::kNumAccents) return proc.getShared().getColour() == which - kColour0;
     const int g = which - kKeep0;
     return g >= 0 && g < kNumParamGroups && proc.getShared().isKept ((ParamGroup) g);
 }
@@ -507,6 +508,7 @@ void SublimeEditor::setOption (int which, bool on)
     else if (which == kWeaveFast) proc.setWeaveFast (on);
     else if (which == kHalfRate) proc.setUnderSampling (on);
     else if (which == kLight) proc.getShared().setLightTheme (on);
+    else if (which >= kColour0 && which <= kColour0 + ambience::AmbienceGui::kNumAccents) proc.getShared().setColour (which - kColour0);
     else if (which == kStartCurrent) proc.getShared().setStartProgramId (proc.getPresetId());
     else if (which == kStartBuiltIn) proc.getShared().setStartProgramId ({});
     else if (which == kWet) proc.getShared().setWetByDefault (on);
@@ -604,6 +606,7 @@ void SublimeEditor::timerCallback()
         if (idx != gui->program()) { gui->setProgram (idx); dirty = true; }
     }
     if (const bool light = proc.getShared().isLightTheme(); light != lastLight) { lastLight = light; dirty = true; }
+    if (const int colour = proc.getShared().getColour(); colour != lastColour) { lastColour = colour; dirty = true; }
     const bool lockNow = proc.getShared().isKept (ParamGroup::Output);
     if (lockNow != lastLock || lockNow != gui->locked())
     {

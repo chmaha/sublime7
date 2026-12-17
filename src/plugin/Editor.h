@@ -87,6 +87,7 @@ private:
     bool cursorHidden = false;
     std::array<float, ambience::GuiMeters::kBase + ambience::GuiMeters::kNum> lastSeen {};
     bool lastLock = false, lastLight = false;
+    int lastColour = 0;
     double pixScale = 1.0;
     juce::LookAndFeel_V4 menuLook;
     std::unique_ptr<juce::FileChooser> chooser;

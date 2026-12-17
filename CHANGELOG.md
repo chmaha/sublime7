@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0 (2026-12-16)
+
+- Every category has its own colour: Halls violet, Plates sky, Rooms amber, Chambers tomato, Ambiences mint, Spaces pink, Nonlin lime. The new default, **Auto**, follows the program you load.
+- New in the gear menu: **Colour**, with Auto or one of the seven colours for every category. It applies to all instances.
+- **Light Theme** works with every colour and has white cards, so values are easier to read. Its crimson accent is gone.
+- The gear menu is laid out in three columns.
+- The colours are from [Radix Colors](https://www.radix-ui.com/colors) (MIT).
+
 ## 1.7.3 (2026-12-16)
 
 - Master Equaliser: the filters now follow analogue curves up to the top of the range. Bells, shelves and Hi Cut at high frequencies no longer get narrower or steeper at 44.1 and 48 kHz, so settings there sound slightly different.

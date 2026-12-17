@@ -15,6 +15,7 @@ Free, GPL-3.0-or-later true stereo convolution reverb: Concert7's DSP, the Subli
 - LS captures start at their factory settings: `BuiltinLevels.cpp` holds per program the capture levels and the factory settings (Reverb Time, Pre-delay, Very Low Freq, LF / HF RT multiplier and crossover, early / reverb roll-off). A program change sets the controls to those values (`applyFactorySettings`, kept groups excepted); the captures already sound like them, so `toFactoryRelative` builds the response from the difference (decay x native / factory, early / late and VLF in dB, pre-delay beyond the factory value delays the late block, less moves it earlier (`lateOffsetMs`), multipliers as ratios, roll-offs below the factory value as a moved filter, above it as a lift). Double-click returns to the factory value (`factoryValue`). The captures keep their own level per program (no equal loudness, `kCaptureLevelDb`). VLF is the Very Low Freq control (Off, -20 .. 0 dB) on the band below 76 Hz; the post-chain VLF reverb is off.
 - Early / Late slider (37) is not a parameter: it writes Concert7's Early and Late (left of centre cuts Late, right cuts Early, -24 dB = off; centre = both 0 dB, as recorded).
 - Lock = keep the Output group (Mix, Level, Width, Output) on program change; Keep On Preset (Options tab / gear menu) sets every group. Kept groups are global (Shared settings); Output is kept by default.
+- Colours: `kAccents` in `AmbienceGui.cpp` has one accent per category (step 11 of seven Radix Colors scales, dark and light); `applyTheme` derives the tinted greys from it. Auto takes the category of the loaded program (`sectionAccent`, matched by the start of its name, so second banks share). The choice is global (Shared setting `colour`, 0 = Auto, 1-7).
 - `tools/title.py` draws the title outlines into `src/gui/title.inc` ("Sublime7" / "Convolution Reverb", League Spartan Bold; needs fonttools + uharfbuzz).
 
 ## Captures: lookup
@@ -46,7 +47,7 @@ Local fallback, `installer/release.sh`: Linux and Windows through package.sh, ma
 ## Website and manual
 
 - GitHub Pages from main /docs: docs/index.html, css/, js/, fonts/ (WOFF2 subsets of the repo fonts), img/*.webp. README and the repo About link https://chmaha.github.io/sublime7/.
-- `python3 tools/site_shots.py` renders the website screenshots at 1.5x with the dev tool in an empty home folder with SUBLIME7_LS set to the captures (the start screen without them) and writes docs/img/*.webp and docs/img/sublime7.png (needs Pillow). The gui click checks scale with --scale.
+- `python3 tools/site_shots.py` renders the website screenshots at 1.5x with the dev tool in an empty home folder with SUBLIME7_LS set to the captures (the start screen without them) and writes docs/img/<colour>/*.webp for the seven colours (the colour picker on the page, `COLOURS` in js/site.js, switches between them), docs/img/start.webp and docs/img/sublime7.png (needs Pillow). The gui click checks scale with --scale.
 - Manual: docs/manual/manual.src.html + manual.css -> `WEASYPRINT=<path> sh tools/manual.sh` -> docs/Sublime7-Manual.pdf (17 pages). @VERSION@ from CMakeLists, tour markers copied from docs/index.html.
 
 ## Build and checks

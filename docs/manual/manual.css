@@ -47,10 +47,10 @@ code, .mono { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; fon
 }
 .cover .sky { position: absolute; left: 0; top: 0; width: 210mm; height: 297mm; }
 .cover .eyebrow, .cover h1, .cover .sub, .cover .tag, .cover img { position: relative; }
-.cover .eyebrow { font: 600 9pt "Fira Sans"; letter-spacing: .22em; text-transform: uppercase; color: #9f7af9; }
+.cover .eyebrow { font: 600 9pt "Fira Sans"; letter-spacing: .22em; text-transform: uppercase; color: #baa7ff; }
 .cover h1 { break-before: auto; font-size: 56pt; color: #f4efeb; margin: 4mm 0 1mm; string-set: none; }
 .cover h1 img.seven { display: inline-block; width: 25.87pt; height: 52.36pt; vertical-align: baseline; border-radius: 0; box-shadow: none; }
-.cover .sub { font: 600 20pt "Fira Sans"; color: #9f7af9; margin: 0; }
+.cover .sub { font: 600 20pt "Fira Sans"; color: #baa7ff; margin: 0; }
 .cover .weave { position: relative; font: 600 10pt "Fira Sans"; letter-spacing: .14em; text-transform: uppercase; color: #f4efeb; margin: 1mm 0 5mm; }
 .cover .tag { font-size: 12pt; color: #cfc1c1; margin: 0 0 13mm; max-width: 150mm; }
 .cover img { width: 100%; border-radius: 3mm; box-shadow: 0 6mm 18mm rgba(0,0,0,.6); }
@@ -84,7 +84,7 @@ figcaption { font-size: 9pt; color: var(--mute); margin-top: 2mm; }
 .annotated img { width: 100%; display: block; border-radius: 1.5mm; }
 .mark {
   position: absolute; width: 3.6mm; height: 3.6mm; margin: -1.8mm 0 0 -1.8mm; border-radius: 50%;
-  background: #9f7af9; color: #120a24; font: 600 5.6pt/3.6mm "Fira Sans"; text-align: center;
+  background: #baa7ff; color: #120a24; font: 600 5.6pt/3.6mm "Fira Sans"; text-align: center;
   box-shadow: 0 0 0 .4mm rgba(18,17,16,.85);
 }
 .legend { list-style: none; padding: 0; margin: 3mm 0 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: 8mm; }
