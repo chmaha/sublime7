@@ -58,7 +58,7 @@ The captures are not in this repository; Sublime7 finds them as described above,
 Sublime7 is by chmaha, with [pschopen](https://github.com/pschopen) as co-author. It is free software under the GNU General Public License, version 3 or later ([LICENSE](LICENSE)).
 
 - The interface, Weave, surround, the ducker and the Master Equaliser are by chmaha.
-- Convolution, decay rebuilding and most of the advanced DSP come from [Concert7](https://github.com/pschopen/concert7) by pschopen (GPL-3.0-or-later).
+- The convolution engine, decay rebuilding, roll-offs and delay are based on [Concert7](https://github.com/pschopen/concert7) by pschopen (GPL-3.0-or-later).
 - The LiquidSonics Fusion-IR sources for the Bricasti M7 are not included: Sublime7 plays your own copy. The copyright in the captures rests with Bricasti; LiquidSonics makes them freely available for use in free or commercial convolution products, and any further distribution needs Bricasti's permission. Sublime7 is not affiliated with Bricasti or LiquidSonics.
 - FFTConvolver and AudioFFT (HiFi-LoFi, MIT), JUCE 8, clap-juce-extensions and the CLAP SDK, stb_truetype, the Fira Sans, Doto, Liberation Sans and League Spartan fonts, and Radix Colors (MIT). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

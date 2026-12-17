@@ -953,7 +953,7 @@ void HexGui::layoutAbout()
 void HexGui::drawAbout()
 {
     static const char* const credits[][2] = {
-        { "Concert7", "pschopen, GPL-3.0-or-later: convolution, decay rebuilding, most advanced DSP" },
+        { "Concert7", "pschopen, GPL-3.0-or-later: convolution, decay rebuilding, roll-offs, delay" },
         { "Captures", "LiquidSonics Fusion-IR sources for the Bricasti M7, played from your own copy" },
         { "FFTConvolver, AudioFFT", "HiFi-LoFi, MIT licence" },
         { "JUCE 8", "Raw Material Software, AGPL-3.0" },
