@@ -1,12 +1,14 @@
 # Sublime7 notes
 
-Free, GPL-3.0-or-later true stereo convolution reverb: Concert7's DSP, the Sublime7 post-chain and GUI, playing the user's own copy of LiquidSonics' Bricasti M7 captures.
+Free, GPL-3.0-or-later true stereo convolution reverb: Concert7's DSP, the Sublime7 post-chain and GUI, playing Vapor7 (generated) or the user's own copy of LiquidSonics' Bricasti M7 captures.
 
 ## Layout
 
 - `src/concert7/` Concert7 0.3.1-beta (github.com/pschopen/concert7, commit 6054f9f), most of `dsp/` unchanged. Local changes, keep them small: `Parameters.*` only the parameter IDs, groups and value texts Sublime7 uses; `IRLibrary.*` and `WIRFile.*` removed (Sublime7 reads the captures itself); `IRDesigner.*` Decay Time has one mode (the program's factory decay as the reference, fixedDamping, bandCorrection, lateStartDb), the other decay modes, the stretched copy and the file loaders are gone; `PostProcessing.*` Ducker split into `gains()` + `process()` (for Duck Mode Late); `IRDesigner.*` `makeVariant` takes seed and STFT size, plus `decorrelateIR` / `monoIR` for surround planes, and `nativeRT` is the arithmetic mean of the 400-1250 Hz third-octave bands (= the 500 Hz and 1 kHz octaves, ISO 3382-1 T mid) instead of the geometric mean of 500 Hz-2 kHz; `makeSourceIR` (split captures) takes `normalise` (false: the files' own level, gainDb on top, scaled by sourceRate / hostRate like the normalised gain) for the LS captures; the VLF band gain (`DesignParams::vlfDb`) may also be positive (it was taken as neutral above 0 dB) and acts on the finished response (`vlfFinal`: early, late, strands and takes alike) below 76 Hz, static or, with `DesignParams::vlfTimed`, along the program's time course (`VlfCourse`, a bump on a floor, coefficients per program in `src/sublime/VlfProfiles.cpp`; a cut leaves the line 1 + (ratio - 1) s smoothly near 0, `kVlfCutKnee`, so the course never empties the low band). Other changes go in `src/sublime` or `src/plugin`.
 - `libs/FFTConvolver` from Concert7; `libs/JUCE` 8.0.15 (the commit Concert7 pins); `libs/clap-juce-extensions` with `patches/clap-juce-extensions-surround.patch` (CLAP surround ports) applied by CMake at configure time. It works with Sublime7's sidechain bus: port configs only need one output bus, bus 0 is the main input, requests for other input ports are ignored, configs report every input port. Edit the patched file in libs/clap-juce-extensions and regenerate with `git -C libs/clap-juce-extensions diff > patches/clap-juce-extensions-surround.patch`.
-- `src/sublime/Library.*` reads the LiquidSonics captures (`<Bank>/<NN Name>/head-k.flac`, `tail-k.flac`); nothing else since 1.7.0.
+- `src/sublime/Library.*` reads the LiquidSonics captures (`<Bank>/<NN Name>/head-k.flac`, `tail-k.flac`).
+- `src/vapor/` the Vapor generator (`vapor.h` is the interface), the same as the original except for the stop check in `render`. The same program, take and rate always give the same samples.
+- `src/sublime/VaporSource.*` `VaporBank` reads takes from the data file or the pack, levels them like the capture files (x 96000 / rate) and limits how many are generated at once (memory bandwidth is the limit: 4 at most); `VaporTakes` generates takes 2 to 8 in the background. `VaporPack.*` the `.irpack` format (CRC per block, FLAC per head and tail), reader and resumable writer. `PackBuilder.*` the background job behind the gear menu's Vapor7 IR Pack.
 - `src/sublime/Surround.*` speaker layouts, planes (speaker pair or single speaker), rows, crossfeed edges per Propagation mode.
 - `src/sublime/WeaveConvolver.*` Weave's late convolver: MatrixStage is a uniformly partitioned convolver from many sources (each strand's gated L and R input) to two outputs, with an input spectrum ring per source and a live flag per partition, so blocks a strand got no input in cost nothing; WeaveConvolver stacks three of them like FFTConvolver's two-stage scheme (head at the host block, the next tail block at the head block delayed one tail block, the rest at the tail block on its own thread).
 - `src/sublime/Post.*` Sublime7 post-chain: VLF reverb (own Time), tone shelves, width, Master EQ (ramped stages, filters matched to the analogue curves after M. Vicanek, "Matched Second Order Digital Filters", 2016), gate, mix laws.
@@ -22,11 +24,19 @@ Free, GPL-3.0-or-later true stereo convolution reverb: Concert7's DSP, the Subli
 
 `Shared::findCaptures`, first hit wins: SUBLIME7_LS (a folder, or "off"), the saved `capturesFolder`, then folders named Bricasti / LiquidSonics / Fusion-IR (or one level inside them) in the data folders (`Shared::dataLocations`: beside the plugin, then per OS: Linux $XDG_DATA_HOME or ~/.local/share, /usr/local/share, /usr/share; macOS ~/Library/Application Support, /Library/Application Support; Windows %APPDATA%, %PROGRAMDATA%; each + "/Sublime7"), Downloads, Music, Documents. `getLibrary()` is an empty library until the captures are there. Without them a build sets `waitingForCaptures`; the Builder thread sees the captures arrive and `startCaptures()` loads the saved program, or the default one (Amsterdam Hall), in every open instance.
 
+## Vapor7: lookup
+
+`Shared::findVapor`: SUBLIME7_VAPOR / SUBLIME7_PACK (a file, or "off"), the saved `vaporFile` / `packFile`, then `Vapor7.irdata` / `Vapor7.irpack` in the data folders above and Downloads. Either file can also be dropped on the window. The captures win when both are there, unless the setting `source` is `vapor`. Program ids stay `LS/<Bank>/<NN Name>` with both sources, so sessions work with either. The pack is used up to its own rate (48 kHz) and only if it was made from the same data file; above that programs are generated (at 96 kHz at most). A pack from other data is ignored and the panel says so; if the saved `packFile` is one, the pack in the build folder and the data folders are tried. SUBLIME7_PACK_TARGET moves the file the pack is written to.
+
+Without captures, the first window opens with a welcome (Keep Using Vapor7 / Add The Captures). Either button saves `welcomed`, which closes it in every open window and for good (`Shared::wantsWelcome`). Without any programs the start screen opens instead.
+
+A program is first built from take 1; the takes follow (`interimBuild`), and an offline bounce waits for them. `prepareToPlay` does not wait for generation except offline.
+
 ## Installers
 
 Releases are built by GitHub Actions (.github/workflows/release.yml) on native runners: ubuntu-22.04 (older glibc than local Debian), windows-2022 (MSVC + NSIS), macos-15 (Xcode, universal arm64 + x86_64, deployment 10.15). A pushed tag `v*` builds all three and uploads them to that release (`--clobber` if it exists, else a draft); a manual run (workflow_dispatch) only keeps them as workflow artifacts. The Linux job also runs `Sublime7Dev start` (no captures there).
 
-- No audio is in the repository or the installers.
+- No audio is in the repository or the installers. They carry `resources/vapor/Vapor7.irdata` (12.8 MB), installed in the data folder.
 - `installer/package.sh linux|windows|macos <Release artefacts> <out>` makes one installer; CI and release.sh both use it.
 - Linux: `Sublime7-<v>-linux-x86_64.tar.gz`, a folder with `install.sh` (installer/linux/install.sh). Per user ~/.vst3, ~/.clap, ~/.local/share/Sublime7; `--system` /usr/lib/vst3, /usr/lib/clap, /usr/share/Sublime7; `--uninstall`. Tested.
 - Windows: NSIS (installer/windows/Sublime7.nsi). Common Files VST3 / CLAP, %PROGRAMDATA%\Sublime7, uninstaller registered. Tested under Wine.
@@ -48,7 +58,7 @@ Local fallback, `installer/release.sh`: Linux and Windows through package.sh, ma
 
 - GitHub Pages from main /docs: docs/index.html, css/, js/, fonts/ (WOFF2 subsets of the repo fonts), img/*.webp. README and the repo About link https://chmaha.github.io/sublime7/.
 - `python3 tools/site_shots.py` renders the website screenshots at 1.5x with the dev tool in an empty home folder with SUBLIME7_LS set to the captures (the start screen without them) and writes docs/img/<colour>/*.webp for the seven colours (the colour picker on the page, `COLOURS` in js/site.js, switches between them), docs/img/start.webp and docs/img/sublime7.png (needs Pillow). The gui click checks scale with --scale.
-- Manual: docs/manual/manual.src.html + manual.css -> `WEASYPRINT=<path> sh tools/manual.sh` -> docs/Sublime7-Manual.pdf (17 pages). @VERSION@ from CMakeLists, tour markers copied from docs/index.html.
+- Manual: docs/manual/manual.src.html + manual.css -> `WEASYPRINT=<path> sh tools/manual.sh` -> docs/Sublime7-Manual.pdf (19 pages). @VERSION@ from CMakeLists, tour markers copied from docs/index.html.
 
 ## Build and checks
 
@@ -60,6 +70,7 @@ Local fallback, `installer/release.sh`: Linux and Windows through package.sh, ma
     build/Sublime7Dev_artefacts/Release/Sublime7Dev surround            # decorrelation, stereo / mono / 5.1 / 7.1.4: every speaker, correlation, Planes mode, LFE, CPU
     build/Sublime7Dev_artefacts/Release/Sublime7Dev sursweep [--quick]  # 5.1 every program + rebuild time, ms captures, every Propagation mode, flip / feed centre, trim Off, rates / Low CPU / half rate / quad / LCR / 9.1.6 with CPU
     build/Sublime7Dev_artefacts/Release/Sublime7Dev weave                 # Weave: convolver vs direct, held tones, CPU and heap stereo + 7.1.4
+    build/Sublime7Dev_artefacts/Release/Sublime7Dev vapor levels|play|offline|sessions|damaged|pack|build|renew|gui  # needs SUBLIME7_VAPOR; play, offline and gui with SUBLIME7_LS=off
     build/Sublime7Dev_artefacts/Release/Sublime7Dev eq                    # Master EQ: error against the analogue curves, every setting stable
     build/Sublime7Dev_artefacts/Release/Sublime7Dev golden --out f.f32  # 9 stereo scenes as raw floats; cmp before / after a refactor
     build/Sublime7Dev_artefacts/Release/Sublime7Dev vst3 --path ~/.vst3/"Sublime7.vst3"   # also quad / 5.1 / 7.1 / 7.1.2 / 7.1.4 buses

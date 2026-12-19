@@ -204,7 +204,7 @@ std::vector<std::pair<const char*, float>> factoryValues (const CaptureLevels& f
 class SublimeProcessor::Builder : public Thread
 {
 public:
-    explicit Builder (SublimeProcessor& p) : Thread ("Sublime7 IR builder"), owner (p) {}
+    explicit Builder (SublimeProcessor& p) : Thread ("Sublime7 IR builder"), owner (p), seen (p.shared->getSource()) {}
 
     void run() override
     {
@@ -212,14 +212,16 @@ public:
         {
             wake.wait (40);
             if (threadShouldExit()) break;
-            if (owner.waitingForCaptures.load() && owner.shared->hasCaptures())
+            if (const auto kind = owner.shared->getSource(); kind != Shared::Source::None
+                && (owner.waitingForCaptures.load() || kind != seen))
             {
-                owner.waitingForCaptures = false;
+                if (! owner.waitingForCaptures.exchange (false)) owner.rebuildRequested = true;
+                seen = kind;
                 owner.capturesArrived = true;
                 owner.triggerAsyncUpdate();
             }
             if (! owner.rebuildRequested.load() && owner.upgradePending.load()
-                && Time::getMillisecondCounterHiRes() - owner.lastRequestMs.load() >= kSettleMs)
+                && Time::getMillisecondCounterHiRes() - owner.lastRequestMs.load() >= kSettleMs && owner.otherTakesReady())
                 owner.rebuildRequested = true;
             if (owner.rebuildRequested.load())
             {
@@ -237,6 +239,7 @@ public:
 
 private:
     SublimeProcessor& owner;
+    Shared::Source seen;
     WaitableEvent wake;
 };
 
@@ -269,6 +272,7 @@ SublimeProcessor::~SublimeProcessor()
     builder->signalThreadShouldExit();
     builder->trigger();
     builder->stopThread (5000);
+    vaporTakes.cancel();
     for (auto* p : getParameters())
         if (auto* withId = dynamic_cast<AudioProcessorParameterWithID*> (p))
             apvts.removeParameterListener (withId->paramID, this);
@@ -420,7 +424,13 @@ void SublimeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     rebuildRequested = false;
     lastRequestMs = Time::getMillisecondCounterHiRes();
-    buildNow();
+    if (shared->getSource() == Shared::Source::Vapor && ! isNonRealtime())
+    {
+        rebuildRequested = true;
+        builder->trigger();
+    }
+    else
+        buildNow();
     setLatencySamples (chunk);
 }
 
@@ -522,6 +532,9 @@ void SublimeProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
 
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
+        {
+            if (pos->getIsPlaying())
+                shared->setPlaying();
             if (auto hostBpm = pos->getBpm())
                 if (*hostBpm > 1.0 && std::abs (*hostBpm - bpm.load()) > 0.01)
                 {
@@ -529,6 +542,7 @@ void SublimeProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
                     if (param (ParamID::predelaySync) > 0.5f || param (ParamID::delaySync) > 0.5f)
                         rebuildRequested = true;
                 }
+        }
 
     if (isNonRealtime())
     {
@@ -538,6 +552,16 @@ void SublimeProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
             return true;
         };
         for (int guard = 0; guard < 5000 && (rebuildRequested.load() || building.load()) && ! handedOver(); ++guard)
+        {
+            builder->trigger();
+            std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        }
+        auto fading = [this] {
+            for (auto& pl : planes)
+                if (pl->engine.isFading()) return true;
+            return false;
+        };
+        for (int guard = 0; guard < 300000 && interimBuild.load() && ! fading(); ++guard)
         {
             builder->trigger();
             std::this_thread::sleep_for (std::chrono::milliseconds (1));
@@ -995,6 +1019,16 @@ bool SublimeProcessor::loadPlanes (const std::shared_ptr<const BuiltIR>& built)
     return ok.load();
 }
 
+bool SublimeProcessor::otherTakesReady()
+{
+    std::unique_lock<std::mutex> lk (buildMutex, std::try_to_lock);
+    if (! lk.owns_lock()) return false;
+    if (sourceProgram == nullptr || sourceProgram->vapor == nullptr || source == nullptr || source->takesLoaded) return true;
+    if (! vaporTakes.isFor (source.get()))
+        vaporTakes.start (sourceProgram->vapor, sourceProgram->vaporIndex, source, shared->levelsFor (*sourceProgram));
+    return vaporTakes.finished();
+}
+
 void SublimeProcessor::buildNow()
 {
     std::lock_guard<std::mutex> lk (buildMutex);
@@ -1009,10 +1043,12 @@ void SublimeProcessor::buildNow()
         triggerAsyncUpdate();
     };
 
-    if (! shared->hasCaptures())
+    if (! shared->hasPrograms())
     {
         waitingForCaptures = true;
-        setStatusMessage ("Add the LiquidSonics captures to start", false);
+        interimBuild = false;
+        const auto problem = shared->getVaporError();
+        setStatusMessage (problem.isNotEmpty() ? problem : "Add the LiquidSonics captures to start", false);
         return;
     }
     auto id = getPresetId();
@@ -1027,17 +1063,34 @@ void SublimeProcessor::buildNow()
     }
     const auto* program = lib.find (id);
     const auto* levels = shared->levelsFor (*program);
-    const String sourceId = id;
+    const String sourceId = program->sourceId;
+    const bool vapor = program->vapor != nullptr;
+    const StopCheck stop = [&] {
+        return abortBuild.load() || builder->threadShouldExit() || getPresetId() != id || &shared->getLibrary() != &lib;
+    };
 
     auto dp = readDesignParams();
     const bool captures = dp.strandCount > 0;
+    auto matches = [&] (const std::shared_ptr<SourceIR>& s) {
+        return s != nullptr && s->presetId == sourceId && std::abs (s->sampleRate - sr) < 0.5;
+    };
+    if (vaporTakes.isFor (source.get()) && ! (captures && matches (source)))
+        vaporTakes.cancel();
+    bool takesMissing = false;
+    if (vapor && captures)
+    {
+        auto full = [&] (const std::shared_ptr<SourceIR>& s) { return matches (s) && s->takesLoaded; };
+        takesMissing = ! full (source) && std::none_of (recentSources.begin(), recentSources.end(), full)
+                       && ! (matches (source) && vaporTakes.isFor (source.get()) && vaporTakes.finished());
+    }
     const bool quick = captures && ! isNonRealtime()
-                       && Time::getMillisecondCounterHiRes() - lastRequestMs.load() < kSettleMs + 40.0;
+                       && (takesMissing || Time::getMillisecondCounterHiRes() - lastRequestMs.load() < kSettleMs + 40.0);
+    if (vapor && (quick || takesMissing || ! matches (source))) interimBuild = true;
     upgradePending = quick;
     if (quick)
         dp.strandCount = 0;
     auto usable = [&] (const std::shared_ptr<SourceIR>& s) {
-        return s != nullptr && s->presetId == sourceId && std::abs (s->sampleRate - sr) < 0.5 && (quick || ! captures || s->takesLoaded);
+        return matches (s) && (quick || ! captures || s->takesLoaded);
     };
 
     if (! usable (source))
@@ -1048,16 +1101,34 @@ void SublimeProcessor::buildNow()
                 loaded = recent;
         if (loaded == nullptr)
         {
-            setStatusMessage ("Loading...", true);
+            if (vapor && matches (source))
+            {
+                if (! vaporTakes.isFor (source.get()))
+                    vaporTakes.start (program->vapor, program->vaporIndex, source, levels);
+                while (! vaporTakes.finished())
+                {
+                    if (stop()) return;
+                    Thread::sleep (2);
+                }
+                loaded = vaporTakes.result();
+            }
             String error;
-            loaded = loadProgram (*program, sr, error, ! quick, levels);
             if (loaded == nullptr)
             {
+                setStatusMessage ("Loading...", true);
+                loaded = loadProgram (*program, sr, error, ! quick, levels, stop);
+            }
+            if (loaded == nullptr)
+            {
+                if (vapor && stop()) return;
+                interimBuild = false;
                 setStatusMessage (error, false);
                 return;
             }
         }
-        if (source != nullptr)
+        if (vapor && matches (source))
+            recentSources.erase (std::remove (recentSources.begin(), recentSources.end(), loaded), recentSources.end());
+        else if (source != nullptr)
         {
             recentSources.erase (std::remove (recentSources.begin(), recentSources.end(), loaded), recentSources.end());
             recentSources.erase (std::remove (recentSources.begin(), recentSources.end(), source), recentSources.end());
@@ -1065,6 +1136,7 @@ void SublimeProcessor::buildNow()
             if (recentSources.size() > kRecentSources) recentSources.resize (kRecentSources);
         }
         source = loaded;
+        sourceProgram = program;
         const ScopedLock sl (statusLock);
         status.presetName = program->name;
         status.category = program->category;
@@ -1096,7 +1168,8 @@ void SublimeProcessor::buildNow()
         if (p != nullptr && (patternSource == nullptr || patternSource->presetId != patternId || std::abs (patternSource->sampleRate - sr) > 0.5))
         {
             String error;
-            patternSource = loadProgram (*p, sr, error, false, levels);
+            patternSource = loadProgram (*p, sr, error, false, levels, stop);
+            if (patternSource == nullptr && stop()) return;
             if (patternSource != nullptr) patternSource->presetId = patternId;
         }
     }
@@ -1105,7 +1178,7 @@ void SublimeProcessor::buildNow()
     const bool keepDecay = shared->isKept (ParamGroup::Decay);
     {
         const ScopedLock sl (statusLock);
-        if (presetId == sourceId && userPresetChange.exchange (false))
+        if (presetId == id && userPresetChange.exchange (false))
         {
             if (factory != nullptr)
             {
@@ -1141,6 +1214,7 @@ void SublimeProcessor::buildNow()
     if (getCurrentIR() != nullptr && dp == lastBuiltParams && sourceId == lastBuiltSource
         && patternId == lastBuiltPattern && std::abs (lastBuiltRate - sr) < 0.5)
     {
+        if (! quick) interimBuild = false;
         setStatusMessage ({}, false);
         return;
     }
@@ -1180,6 +1254,7 @@ void SublimeProcessor::buildNow()
     lastBuiltSource = sourceId;
     lastBuiltPattern = patternId;
     lastBuiltRate = sr;
+    if (! quick) interimBuild = false;
     {
         const ScopedLock sl (statusLock);
         status.hasIR = true;
@@ -1505,7 +1580,7 @@ String SublimeProcessor::loadPreset (const File& file)
     const auto id = tree.getProperty ("presetId").toString();
     if (id.isNotEmpty() && library().find (id) == nullptr)
         return "This preset uses the program " + id.fromLastOccurrenceOf ("/", false, false)
-               + (shared->hasCaptures() ? ", which is not available here. The default program plays instead."
+               + (shared->hasPrograms() ? ", which is not available here. The default program plays instead."
                                         : ". Add the LiquidSonics captures to hear it.");
     return {};
 }

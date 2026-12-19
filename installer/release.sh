@@ -35,6 +35,7 @@ common()
     cp "$root/LICENSE" "$1/LICENSE.txt"
     cp "$root/THIRD_PARTY_NOTICES.md" "$1/"
     if [ -f "$manual" ]; then cp "$manual" "$1/Sublime7 Manual.pdf"; fi
+    cp "$root/resources/vapor/Vapor7.irdata" "$1/"
     mkdir -p "$1/licenses/fonts" "$1/licenses/JUCE" "$1/licenses/clap-juce-extensions" "$1/licenses/clap"
     for f in doto fira leaguespartan; do cp "$root/resources/fonts/$f/OFL.txt" "$1/licenses/fonts/$f-OFL.txt"; done
     cp "$root/resources/fonts/liberation/LICENSE" "$1/licenses/fonts/liberation-LICENSE.txt"

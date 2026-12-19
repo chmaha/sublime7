@@ -53,6 +53,9 @@ public:
 
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int x, int y) override;
+    ambience::PackState packState() const override;
+    bool canBuildPack() const;
+    void showProblem (const juce::String& message);
     void addFromFile (const juce::File& f);
 
     ambience::HexGui& getGui() { return *gui; }

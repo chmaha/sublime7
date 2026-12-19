@@ -8,7 +8,7 @@ data="$HOME/Library/Application Support/Sublime7"
 
 echo "Sublime7 @VERSION@"
 echo "Installing VST3, CLAP and Audio Unit into $plugins"
-echo "and the manual into $data"
+echo "and the Vapor7 programs and the manual into $data"
 echo
 
 set -e
@@ -18,7 +18,7 @@ for p in "VST3/Sublime7.vst3" "CLAP/Sublime7.clap" "Components/Sublime7.componen
     cp -R "$here/$(basename "$p")" "$plugins/$p"
     xattr -dr com.apple.quarantine "$plugins/$p" 2>/dev/null || true
 done
-for f in LICENSE.txt THIRD_PARTY_NOTICES.md "Sublime7 Manual.pdf"; do
+for f in LICENSE.txt THIRD_PARTY_NOTICES.md "Sublime7 Manual.pdf" Vapor7.irdata; do
     if [ -f "$here/$f" ]; then cp "$here/$f" "$data/"; fi
 done
 killall -9 AudioComponentRegistrar 2>/dev/null || true

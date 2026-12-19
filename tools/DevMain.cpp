@@ -413,8 +413,32 @@ int cmdPlugin (double rate, int block)
 
 namespace
 {
+double waitForReverb (AudioProcessor& proc, double rate, int block, double limitSeconds)
+{
+    AudioBuffer<float> b (std::max (proc.getTotalNumInputChannels(), proc.getTotalNumOutputChannels()), block);
+    MidiBuffer midi;
+    const double start = Time::getMillisecondCounterHiRes();
+    const int round = (int) (0.3 * rate) / block;
+    bool heard = false;
+    while (! heard && Time::getMillisecondCounterHiRes() - start < limitSeconds * 1000.0)
+    {
+        for (int k = 0; k < round; ++k)
+        {
+            b.clear();
+            if (k == 0) b.setSample (0, 0, 1.0f);
+            proc.processBlock (b, midi);
+            if (k > round / 4 && b.getMagnitude (0, 0, block) > 1e-6f) heard = true;
+        }
+        Thread::sleep (50);
+    }
+    const double taken = (Time::getMillisecondCounterHiRes() - start) / 1000.0;
+    for (int pos = 0; pos < (int) (8.0 * rate); pos += block) { b.clear(); proc.processBlock (b, midi); }
+    return heard ? taken : -1.0;
+}
+
 int cmdVst3 (const String& path, double rate, int block)
 {
+    int failures = 0;
     AudioPluginFormatManager fm;
     fm.addFormat (std::make_unique<VST3PluginFormat>());
     OwnedArray<PluginDescription> found;
@@ -429,6 +453,9 @@ int cmdVst3 (const String& path, double rate, int block)
     inst->setPlayConfigDetails (2, 2, rate, block);
     inst->prepareToPlay (rate, block);
     Thread::sleep (1500);
+    const double first = waitForReverb (*inst, rate, block, 40.0);
+    std::cout << (first < 0.0 ? "FAIL no reverb" : "reverb heard") << ", waited " << String (first, 1) << " s more" << std::endl;
+    if (first < 0.0) ++failures;
     AudioBuffer<float> buf (2, block);
     MidiBuffer midi;
     std::vector<float> l;
@@ -464,6 +491,7 @@ int cmdVst3 (const String& path, double rate, int block)
         {
             sur->prepareToPlay (rate, block);
             Thread::sleep (2500);
+            if (waitForReverb (*sur, rate, block, 40.0) < 0.0) { ++failures; std::cout << "FAIL no reverb" << std::endl; }
             AudioBuffer<float> b (std::max (sur->getTotalNumInputChannels(), sur->getTotalNumOutputChannels()), block);
             std::vector<double> e ((size_t) n, 0.0);
             for (int pos = 0; pos < (int) (2.0 * rate); pos += block)
@@ -495,7 +523,7 @@ int cmdVst3 (const String& path, double rate, int block)
     inst->getStateInformation (state);
     std::cout << "state " << state.getSize() << " bytes" << std::endl;
     inst->releaseResources();
-    return finite ? 0 : 1;
+    return finite && failures == 0 ? 0 : 1;
 }
 }
 
@@ -2436,6 +2464,563 @@ int cmdMenu (const File& outDir, double rate, int block)
     return 0;
 }
 
+// ---- Vapor
+
+namespace vaporcheck
+{
+using Source = sublime::Shared::Source;
+
+double wetDb (const concert7::SourceIR& s)
+{
+    double e = 0.0;
+    for (const auto& c : s.ch) for (float v : c) e += (double) v * v;
+    return 10.0 * std::log10 (std::max (e * s.sampleRate / 48000.0, 1e-30));
+}
+
+double memoryMb()
+{
+    StringArray lines;
+    File ("/proc/self/status").readLines (lines);
+    for (const auto& l : lines) if (l.startsWith ("VmRSS")) return l.fromFirstOccurrenceOf (":", false, false).trim().getDoubleValue() / 1024.0;
+    return 0.0;
+}
+
+int levels (double rate, int step, int from)
+{
+    Library ls, vapor;
+    ls.useCaptures (sublime::Shared::findCaptures ({}));
+    String error;
+    const auto bank = sublime::VaporBank::open (sublime::Shared::findVapor ({}, "Vapor7.irdata", "SUBLIME7_VAPOR"), {}, error);
+    if (bank == nullptr || ! ls.usesCaptures()) { std::cout << "FAIL needs both sources " << error << std::endl; return 1; }
+    vapor.useVapor (bank);
+    int failures = 0, n = 0;
+    if (ls.getPrograms().size() != vapor.getPrograms().size()) { ++failures; std::cout << "FAIL program count" << std::endl; }
+    for (size_t i = 0; i < std::min (ls.getPrograms().size(), vapor.getPrograms().size()); ++i)
+    {
+        const auto &a = ls.getPrograms()[i], &b = vapor.getPrograms()[i];
+        if (a.id != b.id || a.name != b.name || a.category != b.category || a.number != b.number || a.key != b.key)
+        {
+            ++failures;
+            std::cout << "FAIL program " << a.id << " / " << b.id << std::endl;
+        }
+    }
+    const auto& table = sublime::builtinLevels();
+    double worst = 0.0, sum = 0.0;
+    String worstName;
+    for (size_t i = (size_t) from; i < ls.getPrograms().size(); i += (size_t) step)
+    {
+        const auto& p = ls.getPrograms()[i];
+        const auto* v = vapor.find (p.id);
+        if (v == nullptr) continue;
+        const auto it = table.find (p.key);
+        const auto* lv = it == table.end() ? nullptr : &it->second;
+        const auto a = sublime::loadProgram (p, rate, error, false, lv), b = sublime::loadProgram (*v, rate, error, false, lv);
+        if (a == nullptr || b == nullptr) { ++failures; std::cout << "FAIL " << p.id << " " << error << std::endl; continue; }
+        const double d = wetDb (*b) - wetDb (*a);
+        sum += d; ++n;
+        if (std::abs (d) > std::abs (worst)) { worst = d; worstName = p.key; }
+        if (std::abs (d) > 1.0) { ++failures; std::cout << "FAIL " << p.key << " differs by " << String (d, 2) << " dB" << std::endl; }
+    }
+    std::cout << String (rate, 0) << " Hz, " << n << " programs: Vapor - captures average " << String (sum / std::max (1, n), 3) << " dB, worst "
+              << String (worst, 2) << " dB (" << worstName << ")" << std::endl;
+    return failures;
+}
+
+int play (double rate, int block)
+{
+    int failures = 0;
+    auto fail = [&] (const String& m) { ++failures; std::cout << "FAIL " << m << std::endl; };
+    auto ms = [] { return Time::getMillisecondCounterHiRes(); };
+    const double t0 = ms();
+    sublime::SublimeProcessor proc;
+    const double tOpen = ms() - t0;
+    if (proc.getShared().getSource() != Source::Vapor) { fail ("Vapor is not the source: run with SUBLIME7_LS=off"); return failures; }
+    AudioBuffer<float> buf (2, block);
+    MidiBuffer midi;
+    proc.setPlayConfigDetails (2, 2, rate, block);
+    proc.prepareToPlay (rate, block);
+    const double tPrepare = ms() - t0;
+    auto waitFor = [&] (std::function<bool()> ok) {
+        const double from = ms();
+        while (ms() - from < 30000.0)
+        {
+            buf.clear();
+            proc.processBlock (buf, midi);
+            if (ok()) return ms() - from;
+            Thread::sleep (2);
+        }
+        return -1.0;
+    };
+    auto ir = [&] { return proc.getCurrentIR(); };
+    auto woven = [&] { return ir() != nullptr && ! ir()->chStrands.empty(); };
+    const double first = waitFor ([&] { return ir() != nullptr; }), all = waitFor (woven);
+    std::cout << String (rate, 0) << " Hz " << proc.getPresetId() << ": open " << String (tOpen, 0) << " ms, prepared " << String (tPrepare, 0)
+              << " ms, sounds after " << String (first, 0) << " ms, all takes " << String (all, 0) << " ms later" << std::endl;
+    if (first < 0 || all < 0) fail ("the program did not arrive");
+    proc.waitUntilIdle (20000);
+
+    proc.selectPreset ("LS/Halls1/01 Large Hall", true);
+    const double heard = waitFor ([&] { return proc.getStatus().presetName == "Large Hall"; });
+    const auto before = ir();
+    setParam (proc, ParamID::decay, 4.0f);
+    const double knob = waitFor ([&] { return ir() != before && ! proc.getStatus().loading; });
+    std::cout << "new program " << String (heard, 0) << " ms; Decay turned while the takes are generated: heard after " << String (knob, 0) << " ms" << std::endl;
+    if (knob < 0 || knob > 2500) fail ("a control waits for the takes");
+    if (waitFor (woven) < 0) fail ("the takes did not arrive after the control moved");
+    proc.waitUntilIdle (20000);
+
+    const double memory = memoryMb();
+    double peak = 0.0;
+    const int programs = proc.getNumPrograms();
+    for (int round = 0; round < 60; ++round)
+    {
+        proc.setCurrentProgram ((round * 37) % programs);
+        waitFor ([&, until = ms() + (round % 3 == 0 ? 400.0 : 60.0)] { return ms() > until; });
+        peak = std::max (peak, memoryMb());
+    }
+    const String last = proc.library().getPrograms()[(size_t) proc.getCurrentProgram()].name;
+    const double after = waitFor ([&] { return proc.getStatus().presetName == last; });
+    if (after < 0 || after > 4000) fail ("browsing left old programs to wait for");
+    if (! proc.waitUntilIdle (30000)) fail ("not idle after browsing");
+   #if defined (__GLIBC__)
+    malloc_trim (0);
+   #endif
+    std::cout << "browsed 60 programs: the last one heard after " << String (after, 0) << " ms; memory " << String (memory, 0) << " MB before, "
+              << String (peak, 0) << " peak, " << String (memoryMb(), 0) << " after" << std::endl;
+    return failures;
+}
+
+int offline (double rate, int block)
+{
+    int failures = 0;
+    auto fail = [&] (const String& m) { ++failures; std::cout << "FAIL " << m << std::endl; };
+    for (bool live : { false, true })
+    {
+        sublime::SublimeProcessor proc;
+        if (proc.getShared().getSource() != Source::Vapor) { fail ("Vapor is not the source"); return failures; }
+        proc.setPlayConfigDetails (2, 2, rate, block);
+        if (! live) proc.setNonRealtime (true);
+        proc.prepareToPlay (rate, block);
+        AudioBuffer<float> buf (2, block);
+        MidiBuffer midi;
+        if (live)
+        {
+            for (int i = 0; i < 400 && proc.getCurrentIR() == nullptr; ++i) { buf.clear(); proc.processBlock (buf, midi); Thread::sleep (10); }
+            proc.setNonRealtime (true);
+        }
+        const double from = Time::getMillisecondCounterHiRes();
+        int wovenAt = -1;
+        for (int b = 0; b < (int) (0.5 * rate) / block && wovenAt < 0; ++b)
+        {
+            buf.clear();
+            proc.processBlock (buf, midi);
+            if (const auto ir = proc.getCurrentIR(); ir != nullptr && ! ir->chStrands.empty()) wovenAt = b;
+        }
+        std::cout << "bounce " << (live ? "started during generation" : "from a cold start") << ": all takes in block " << wovenAt << " after "
+                  << String (Time::getMillisecondCounterHiRes() - from, 0) << " ms" << std::endl;
+        if (wovenAt < 0 || wovenAt * block > 0.2 * rate) fail ("the bounce did not wait for the takes");
+    }
+    return failures;
+}
+
+int sessions (double rate, int block)
+{
+    int failures = 0;
+    auto fail = [&] (const String& m) { ++failures; std::cout << "FAIL " << m << std::endl; };
+    sublime::SublimeProcessor proc;
+    auto& shared = proc.getShared();
+    if (! shared.hasCaptures() || ! shared.hasVapor()) { fail ("needs both sources"); return failures; }
+    if (shared.getSource() != Source::Captures) fail ("the captures are not the default source");
+    proc.setPlayConfigDetails (2, 2, rate, block);
+    proc.prepareToPlay (rate, block);
+    proc.setWeaveForChecks (false);
+    proc.selectPreset ("LS/Plates1/06 Vocal Plate", true);
+    settle (proc, block, rate);
+    MessageManager::getInstance()->runDispatchLoopUntil (100);
+    setParam (proc, ParamID::decay, 3.0f);
+    auto energy = [&] {
+        settle (proc, block, rate);
+        MessageManager::getInstance()->runDispatchLoopUntil (100);
+        settle (proc, block, rate);
+        double e = 0.0;
+        const auto ir = proc.getCurrentIR();
+        for (int c = 0; c < 4; ++c) for (float v : wholeResponse (*ir, c)) e += (double) v * v;
+        return 10.0 * std::log10 (std::max (e, 1e-30));
+    };
+    auto decay = [&] { return proc.getAPVTS().getRawParameterValue (ParamID::decay)->load(); };
+    const double captured = energy();
+    const auto original = proc.getCurrentIR();
+    MemoryBlock saved, savedWithVapor;
+    proc.getStateInformation (saved);
+    if (const auto e = shared.setSource (Source::Vapor); e.isNotEmpty()) fail (e);
+    const double generated = energy();
+    std::cout << "Vocal Plate, decay 3 s: captures " << String (captured, 2) << " dB, Vapor " << String (generated, 2) << " dB, now "
+              << proc.getPresetId() << " decay " << decay() << std::endl;
+    if (std::abs (captured - generated) > 1.0) fail ("level differs through the plugin");
+    if (proc.getPresetId() != "LS/Plates1/06 Vocal Plate" || std::abs (decay() - 3.0f) > 1e-3f) fail ("the program or a control changed with the source");
+    if (proc.getCurrentIR() == original) fail ("the source did not change");
+    proc.getStateInformation (savedWithVapor);
+    proc.selectPreset (kLargeHall, true);
+    proc.setStateInformation (saved.getData(), (int) saved.getSize());
+    if (std::abs (energy() - generated) > 0.01 || proc.getPresetId() != "LS/Plates1/06 Vocal Plate") fail ("captures session with Vapor");
+    shared.setSource (Source::Captures);
+    proc.selectPreset (kLargeHall, true);
+    proc.setStateInformation (savedWithVapor.getData(), (int) savedWithVapor.getSize());
+    if (std::abs (energy() - captured) > 0.01 || proc.getPresetId() != "LS/Plates1/06 Vocal Plate") fail ("Vapor session with the captures");
+    return failures;
+}
+
+int damaged()
+{
+    int failures = 0;
+    auto fail = [&] (const String& m) { ++failures; std::cout << "FAIL " << m << std::endl; };
+    const auto good = sublime::Shared::findVapor ({}, "Vapor7.irdata", "SUBLIME7_VAPOR");
+    MemoryBlock data;
+    good.loadFileAsData (data);
+    const auto bad = File::createTempFile (".irdata");
+    Random rng (3);
+    int accepted = 0;
+    String error;
+    for (int i = 0; i < 24; ++i)
+    {
+        auto copy = data;
+        if (i == 0) copy.setSize (0);
+        else if (i < 8) copy.setSize ((size_t) rng.nextInt ((int) data.getSize()));
+        else static_cast<uint8*> (copy.getData())[i < 10 ? (size_t) (i % 10) : 14 + (size_t) rng.nextInt ((int) data.getSize() - 14)] ^= (uint8) (1 << rng.nextInt (8));
+        bad.replaceWithData (copy.getData(), copy.getSize());
+        error.clear();
+        if (sublime::VaporBank::open (bad, {}, error) != nullptr) { ++accepted; std::cout << "accepted case " << i << std::endl; }
+        else if (error.isEmpty()) fail ("no message");
+    }
+    if (sublime::VaporBank::open (bad.getSiblingFile ("not there.irdata"), {}, error) != nullptr) fail ("a missing file opened");
+    bad.deleteFile();
+    std::cout << "24 damaged files: " << accepted << " accepted; message: " << error << std::endl;
+    if (accepted > 0) fail ("a damaged file was accepted");
+    return failures;
+}
+
+int packReading()
+{
+    int failures = 0;
+    auto fail = [&] (const String& m) { ++failures; std::cout << "FAIL " << m << std::endl; };
+    const auto data = sublime::Shared::findVapor ({}, "Vapor7.irdata", "SUBLIME7_VAPOR"), file = sublime::Shared::findVapor ({}, "Vapor7.irpack", "SUBLIME7_PACK");
+    String error;
+    const auto live = sublime::VaporBank::open (data, {}, error), both = sublime::VaporBank::open (data, file, error), alone = sublime::VaporBank::open ({}, file, error);
+    if (live == nullptr || both == nullptr || alone == nullptr) { fail ("cannot open: " + error); return failures; }
+    if (both->getPack() == nullptr) fail ("the pack does not match its data file");
+    Library a, b;
+    a.useVapor (live);
+    b.useVapor (alone);
+    if (a.getPrograms().size() != b.getPrograms().size()) fail ("program count");
+    double worst = -400.0;
+    for (int i = 0; i < (int) b.getPrograms().size(); i += 44)
+    {
+        const auto& p = b.getPrograms()[(size_t) i];
+        const auto* q = a.find (p.id);
+        if (q == nullptr) { fail ("no " + p.id); continue; }
+        for (int take : { 1, 6 })
+        {
+            sublime::Channels h1, t1, h2, t2;
+            double r1 = 0, r2 = 0;
+            if (! live->render (q->vaporIndex, take, 48000, nullptr, {}, h1, t1, r1, error) || ! alone->render (p.vaporIndex, take, 48000, nullptr, {}, h2, t2, r2, error)) { fail (error); continue; }
+            for (int c = 0; c < 4; ++c)
+                for (const double d : { residualDb (h2[(size_t) c], h1[(size_t) c]), residualDb (t2[(size_t) c], t1[(size_t) c]) }) worst = std::max (worst, d);
+            if (h1[0].size() != h2[0].size() || t1[0].size() != t2[0].size() || r1 != r2) fail (p.id + " has another length");
+        }
+    }
+    std::cout << "pack against live at 48 kHz: worst difference " << String (worst, 1) << " dB" << std::endl;
+    if (worst > -100.0) fail ("the pack differs from live generation");
+    auto t = std::chrono::steady_clock::now();
+    const auto quick = sublime::loadProgram (b.getPrograms()[15], 48000, error, false);
+    const double one = seconds (t);
+    t = std::chrono::steady_clock::now();
+    const auto full = sublime::loadProgram (b.getPrograms()[60], 48000, error, true);
+    std::cout << "loaded from the pack: first take " << String (one, 2) << " s, all takes " << String (seconds (t), 2) << " s" << std::endl;
+    if (quick == nullptr || full == nullptr || full->lateTakes.size() != 7) fail ("loading from the pack " + error);
+    return failures;
+}
+
+int packBuilding (const File& folder)
+{
+    int failures = 0;
+    auto fail = [&] (const String& m) { ++failures; std::cout << "FAIL " << m << std::endl; };
+    using Phase = sublime::PackBuilder::Phase;
+    String error;
+    const auto bank = sublime::VaporBank::open (sublime::Shared::findVapor ({}, "Vapor7.irdata", "SUBLIME7_VAPOR"), {}, error);
+    const auto reference = sublime::VaporPack::open (sublime::Shared::findVapor ({}, "Vapor7.irpack", "SUBLIME7_PACK"), error);
+    if (bank == nullptr || reference == nullptr) { fail (error); return failures; }
+    const auto names = bank->programNames();
+    const int count = 2;
+    const auto target = folder.getChildFile ("check.irpack");
+    target.deleteFile();
+    sublime::PackWriter::unfinished (target).deleteFile();
+    sublime::PackBuilder builder;
+    auto waitFor = [&] (std::function<bool()> ok) { for (int i = 0; i < 9000 && ! ok(); ++i) Thread::sleep (10); return ok(); };
+    builder.start (bank, target, count);
+    waitFor ([&] { return builder.getDone() >= 1 || ! builder.isBusy(); });
+    builder.stop();
+    waitFor ([&] { return ! builder.isBusy(); });
+    const auto part = sublime::PackWriter::unfinished (target);
+    std::cout << "stopped after " << builder.getDone() << " of " << builder.getTotal() << ", " << part.getSize() << " bytes kept" << std::endl;
+    if (builder.getPhase() != Phase::Stopped || ! part.existsAsFile()) fail ("stopping " + builder.getMessage());
+    part.appendText ("an interrupted write");
+    builder.start (bank, target, count);
+    waitFor ([&] { return builder.getTotal() > 0; });
+    if (builder.getDone() < 1) fail ("did not resume");
+    waitFor ([&] { return ! builder.isBusy(); });
+    if (builder.getPhase() != Phase::Done || ! target.existsAsFile() || part.existsAsFile()) fail ("building " + builder.getMessage());
+    const auto made = sublime::VaporPack::open (target, error);
+    if (made == nullptr) { fail (error); return failures; }
+    double worst = -400.0;
+    for (int i = 0; i < count; ++i)
+        for (int take : { 1, 8 })
+        {
+            sublime::Channels h1, t1, h2, t2;
+            float g1 = 0, g2 = 0;
+            if (! made->read (i, take, h1, t1, g1, error) || ! reference->read (reference->programNames().indexOf (names[i]), take, h2, t2, g2, error)) { fail (error); continue; }
+            if (std::abs (g1 - g2) > 1e-5f) fail ("gain");
+            for (int c = 0; c < 4; ++c) worst = std::max ({ worst, residualDb (h1[(size_t) c], h2[(size_t) c]), residualDb (t1[(size_t) c], t2[(size_t) c]) });
+        }
+    std::cout << "built " << made->programNames().size() << " programs, " << target.getSize() << " bytes; against the reference pack " << String (worst, 1) << " dB" << std::endl;
+    if (worst > -140.0) fail ("the built pack differs from the reference");
+    MemoryBlock bytes;
+    target.loadFileAsData (bytes);
+    static_cast<char*> (bytes.getData())[bytes.getSize() / 2] ^= 16;
+    const auto bad = folder.getChildFile ("bad.irpack");
+    bad.replaceWithData (bytes.getData(), bytes.getSize());
+    const auto problem = sublime::VaporPack::check (bad);
+    std::cout << "damaged pack: " << problem << std::endl;
+    if (problem.isEmpty()) fail ("a damaged pack passed");
+    bad.replaceWithData (bytes.getData(), bytes.getSize() - 100);
+    if (sublime::VaporPack::open (bad, error) != nullptr) fail ("a cut pack opened");
+    bad.deleteFile();
+    target.deleteFile();
+    return failures;
+}
+
+int renewing (const File& folder)
+{
+    int failures = 0;
+    auto fail = [&] (const String& m) { ++failures; std::cout << "FAIL " << m << std::endl; };
+    using Phase = sublime::PackBuilder::Phase;
+    String error;
+    MemoryBlock bytes;
+    sublime::Shared::findVapor ({}, "Vapor7.irdata", "SUBLIME7_VAPOR").loadFileAsData (bytes);
+    const auto data = folder.getChildFile ("new.irdata"), rebuilt = sublime::Shared::packTarget();
+    const auto old = sublime::VaporPack::open (sublime::Shared::findVapor ({}, "Vapor7.irpack", "VAPOR_REFERENCE_PACK"), error);
+    if (old == nullptr || bytes.getSize() < 100) { fail ("needs the data and VAPOR_REFERENCE_PACK " + error); return failures; }
+    static_cast<char*> (bytes.getData())[10] ^= 1;
+    data.replaceWithData (bytes.getData(), bytes.getSize());
+    const auto before = sublime::VaporBank::open (sublime::Shared::findVapor ({}, "Vapor7.irdata", "SUBLIME7_VAPOR"), old->getFile(), error);
+    const auto after = sublime::VaporBank::open (data, old->getFile(), error);
+    if (before == nullptr || after == nullptr) { fail (error); return failures; }
+    if (before->getPack() == nullptr || before->packIsOutdated()) fail ("the matching pack is not used");
+    if (after->getPack() != nullptr || ! after->packIsOutdated()) fail ("the old pack is used with the new data");
+
+    const auto target = folder.getChildFile ("renew.irpack");
+    const auto part = sublime::PackWriter::unfinished (target);
+    target.deleteFile();
+    part.deleteFile();
+    auto build = [&] (const std::shared_ptr<sublime::VaporBank>& bank) {
+        sublime::PackBuilder builder;
+        builder.start (bank, target, 1);
+        for (int i = 0; i < 9000 && builder.isBusy(); ++i) Thread::sleep (10);
+        if (builder.getPhase() != Phase::Done) fail ("building " + builder.getMessage());
+        const auto made = sublime::VaporPack::open (target, error);
+        return made != nullptr ? made->getHeader().dataSum : 0u;
+    };
+    const auto first = build (before);
+    { sublime::PackWriter halfway; halfway.open (target, before->packHeader (1)); }
+    if (! sublime::PackWriter::canCarryOn (target, before->packHeader (1))) fail ("cannot carry on with the same data");
+    if (sublime::PackWriter::canCarryOn (target, after->packHeader (1))) fail ("would carry on with other data");
+    const auto second = build (after);
+    if (first != before->packSum (1) || second != after->packSum (1) || first == second || part.existsAsFile()) fail ("the old pack was not replaced");
+    target.deleteFile();
+
+    auto settingsWith = [&] (const File& packFile) {
+        PropertiesFile::Options o;
+        const auto file = File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Sublime7/Sublime7.settings");
+        PropertiesFile p (file, o);
+        p.setValue ("vaporFile", data.getFullPathName());
+        p.setValue ("packFile", packFile.getFullPathName());
+        p.save();
+    };
+    settingsWith (old->getFile());
+    {
+        sublime::SublimeProcessor proc;
+        std::unique_ptr<sublime::SublimeEditor> ed (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
+        ed->getGui().closeWelcome();
+        ed->getGui().openPack();
+        ed->tick();
+        if (! proc.getShared().getVaporBank()->packIsOutdated()) fail ("the session uses the old pack");
+        FileOutputStream os (folder.getChildFile ("pack-outdated.png"));
+        PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds()), os);
+    }
+    if (! old->getFile().copyFileTo (rebuilt)) { fail ("copy"); return failures; }
+    {
+        MemoryOutputStream head;
+        const auto content = after->packHeader (after->programNames().size()).bytes();
+        head.write ("IRPACK01HEAD", 12);
+        head.writeInt64 ((int64) content.getSize());
+        head.writeInt ((int) sublime::crc32 (content.getData(), content.getSize()));
+        head.write (content.getData(), content.getSize());
+        FileOutputStream os (rebuilt);
+        os.setPosition (0);
+        os.write (head.getData(), head.getDataSize());
+    }
+    settingsWith (old->getFile());
+    for (int start = 0; start < 2; ++start)
+    {
+        sublime::Shared shared;
+        const auto pack = shared.getVaporBank() != nullptr ? shared.getVaporBank()->getPack() : nullptr;
+        if (pack == nullptr || pack->getFile() != rebuilt) fail ("the rebuilt pack is not used after a restart");
+        if (shared.getVaporBank()->packIsOutdated()) fail ("the rebuilt pack counts as outdated");
+        if (start == 1) std::cout << "after a restart: " << pack->getFile().getFileName() << " in " << rebuilt.getParentDirectory().getFileName() << std::endl;
+    }
+    rebuilt.deleteFile();
+    data.deleteFile();
+    return failures;
+}
+}
+
+int cmdVaporGui (const File& outDir, double rate, int block, float shotScale)
+{
+    MessageManager::getInstance();
+    int failures = 0;
+    auto fail = [&] (const String& m) { ++failures; std::cout << "FAIL " << m << std::endl; };
+    sublime::SublimeProcessor proc;
+    proc.setPlayConfigDetails (2, 2, rate, block);
+    proc.prepareToPlay (rate, block);
+    std::unique_ptr<sublime::SublimeEditor> ed (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
+    auto& gui = ed->getGui();
+    auto& builder = proc.getShared().getPackBuilder();
+    outDir.createDirectory();
+    double clock = 100.0;
+    auto click = [&] (double x, double y) {
+        ambience::GuiInput in;
+        in.mouseX = x * shotScale; in.mouseY = y * shotScale; in.now = clock;
+        gui.update (in);
+        in.left = true; clock += 0.05; in.now = clock;
+        gui.update (in);
+        in.left = false; clock += 0.05; in.now = clock;
+        gui.update (in);
+        clock += 1.0;
+        ed->tick();
+    };
+    auto shot = [&] (const String& name) {
+        ed->tick();
+        auto file = outDir.getChildFile (name + ".png");
+        file.deleteFile();
+        FileOutputStream os (file);
+        PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, shotScale), os);
+    };
+    auto waitFor = [&] (std::function<bool()> ok) {
+        for (int i = 0; i < 600 && ! ok(); ++i) MessageManager::getInstance()->runDispatchLoopUntil (100);
+        if (! ok()) fail ("timed out");
+    };
+    ed->tick();
+    if (proc.getShared().hasCaptures())
+    {
+        ambience::GuiHost& options = *ed;
+        auto& shared = proc.getShared();
+        if (shared.getSource() != sublime::Shared::Source::Captures) fail ("the captures are not the source at the start");
+        if (! gui.offersCaptures() || gui.offersPack()) fail ("gear menu when starting with the captures");
+        options.setOption (ambience::GuiOptions::kFromVapor, true);
+        ed->tick();
+        if (gui.offersCaptures() || ! gui.offersPack()) fail ("gear menu after switching to Vapor7");
+        options.setOption (ambience::GuiOptions::kFromCaptures, true);
+        ed->tick();
+        if (! gui.offersCaptures() || gui.offersPack()) fail ("gear menu after switching back");
+        std::cout << "vapor gui, started with the captures" << (failures == 0 ? ": checks passed" : ": checks failed") << std::endl;
+        return failures == 0 ? 0 : 1;
+    }
+    if (gui.setupShown()) fail ("the start screen opened although Vapor is there");
+    if (! gui.welcomeShown()) fail ("no welcome on first load");
+    shot ("welcome");
+    {
+        std::unique_ptr<sublime::SublimeEditor> other (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
+        if (! other->getGui().welcomeShown()) fail ("no welcome in the second window");
+        click (500, 130);
+        if (! gui.welcomeShown()) fail ("a click beside the buttons closed the welcome");
+        click (759, 284);
+        if (gui.welcomeShown() || gui.setupShown()) fail ("KEEP USING VAPOR7");
+        other->tick();
+        if (other->getGui().welcomeShown()) fail ("the second window kept the welcome");
+        std::unique_ptr<sublime::SublimeEditor> later (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
+        if (later->getGui().welcomeShown()) fail ("the welcome came back in a new window");
+        if (sublime::Shared().wantsWelcome()) fail ("the welcome was not saved as seen");
+    }
+    gui.openWelcome();
+    click (569, 284);
+    if (gui.welcomeShown() || ! gui.setupShown()) fail ("ADD THE CAPTURES");
+    click (814, 364);
+    if (gui.setupShown()) fail ("CLOSE did not close the captures screen");
+    {
+        ambience::GuiHost& options = *ed;
+        auto& shared = proc.getShared();
+        auto menu = [&] (bool captures, bool pack, const String& when) {
+            ed->tick();
+            if (gui.offersCaptures() != captures || gui.offersPack() != pack) fail ("gear menu " + when);
+        };
+        menu (true, true, "without captures");
+        options.setOption (ambience::GuiOptions::kFromVapor, true);
+        if (const auto ls = SystemStats::getEnvironmentVariable ("REFERENCE_LS", {}); ls.isNotEmpty())
+        {
+            if (! shared.addCaptures (File (ls))) fail ("cannot add the captures");
+            if (shared.getSource() != sublime::Shared::Source::Captures) fail ("adding the captures did not switch to them");
+            menu (true, false, "after adding the captures");
+            options.setOption (ambience::GuiOptions::kFromVapor, true);
+            menu (false, true, "with Vapor7");
+            options.setOption (ambience::GuiOptions::kFromCaptures, true);
+            menu (true, false, "back on the captures");
+            if (gui.setupShown() || shared.getSource() != sublime::Shared::Source::Captures) fail ("switching with both sources");
+            std::cout << "captures added and switched" << std::endl;
+            return failures == 0 ? 0 : 1;
+        }
+    }
+    shot ("main");
+    gui.openSetup();
+    shot ("setup");
+    click (814, 364);
+    if (gui.setupShown()) fail ("CLOSE did not close the captures screen");
+    gui.openAbout();
+    shot ("about");
+    click (814, 364);
+    if (outDir.getFileName() == "start") return failures;
+    gui.openPack();
+    shot ("pack-idle");
+    click (330, 364);
+    if (! builder.isBusy()) fail ("the button did not start the build");
+    waitFor ([&] { return builder.getDone() >= 1; });
+    shot ("pack-building");
+    click (330, 364);
+    waitFor ([&] { return ! builder.isBusy(); });
+    shot ("pack-stopped");
+    click (814, 364);
+    if (gui.packShown()) fail ("CLOSE did not close the panel");
+    sublime::PackWriter::unfinished (sublime::Shared::packTarget()).deleteFile();
+    const auto pack = proc.getShared().addVapor (sublime::Shared::findVapor ({}, "Vapor7.irpack", "VAPOR_REFERENCE_PACK"));
+    if (pack.isNotEmpty()) fail (pack);
+    gui.openPack();
+    shot ("pack-in-use");
+    std::cout << "vapor gui" << (failures == 0 ? " checks passed" : " checks failed") << std::endl;
+    return failures == 0 ? 0 : 1;
+}
+
+int cmdVapor (const String& part, double rate, int block, int step, int from)
+{
+    MessageManager::getInstance();
+    const int failures = part == "levels" ? vaporcheck::levels (rate, step, from) : part == "play" ? vaporcheck::play (rate, block)
+                       : part == "offline" ? vaporcheck::offline (rate, block) : part == "sessions" ? vaporcheck::sessions (rate, block)
+                       : part == "damaged" ? vaporcheck::damaged() : part == "pack" ? vaporcheck::packReading()
+                       : part == "build" ? vaporcheck::packBuilding (File::getCurrentWorkingDirectory())
+                       : part == "renew" ? vaporcheck::renewing (File::getCurrentWorkingDirectory()) : -1;
+    if (failures < 0) { std::cout << "vapor levels | play | offline | sessions | damaged | pack | build" << std::endl; return 1; }
+    std::cout << "vapor " << part << (failures == 0 ? " checks passed" : " checks failed") << std::endl;
+    return failures == 0 ? 0 : 1;
+}
+
+
 int main (int argc, char* argv[])
 {
     ScopedJuceInitialiser_GUI juce;
@@ -2454,6 +3039,8 @@ int main (int argc, char* argv[])
     if (cmd == "sursweep") return cmdSurAll (rate, opt ("--block", "512").getIntValue(), args.contains ("--quick"));
     if (cmd == "menu") return cmdMenu (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/menu")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "weave") return cmdWeave();
+    if (cmd == "vapor" && args.size() > 1 && args[1] == "gui") return cmdVaporGui (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/vapor")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue());
+    if (cmd == "vapor") return cmdVapor (args.size() > 1 ? args[1] : String(), rate, opt ("--block", "512").getIntValue(), std::max (1, opt ("--step", "1").getIntValue()), opt ("--from", "0").getIntValue());
     if (cmd == "eq") return cmdEq();
     if (cmd == "captures")
     {
@@ -2473,7 +3060,7 @@ int main (int argc, char* argv[])
     if (cmd == "import") return cmdImport (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/import")), File (opt ("--archive", "")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "gui") return cmdGui (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/gui")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue(), opt ("--theme", "violet") == "light", opt ("--colour", "-1").getIntValue());
 
-    std::cout << "sublime7-dev start [--ls folder] | plugin | gui | surround | sursweep | weave | eq | captures | levels | import --archive file | blocks | vst3 --path file  [--block n] [--rate hz]"
+    std::cout << "sublime7-dev start [--ls folder] | plugin | gui | surround | sursweep | weave | eq | captures | levels | vapor part | import --archive file | blocks | vst3 --path file  [--block n] [--rate hz]"
               << std::endl;
     return cmd == "help" ? 0 : 1;
 }

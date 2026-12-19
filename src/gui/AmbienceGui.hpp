@@ -45,7 +45,7 @@ struct Bank
     int numSets;
     const char* const* setNames;
     const int* catSet;
-    bool captures;     // LiquidSonics captures found; if not, the start screen and the header pill add them
+    bool ready, captures, vapor, canBuildPack;
 };
 
 struct SetupState
@@ -59,7 +59,16 @@ struct SetupState
     std::string folder;
 };
 
-namespace SetupAction { enum { kOpenPage, kChooseArchive, kChooseFolder, kInstallFound, kCancel, kOpenKnowledgeBase, kOpenWebsite, kOpenSource }; }
+namespace SetupAction { enum { kOpenPage, kChooseArchive, kChooseFolder, kInstallFound, kCancel, kOpenKnowledgeBase, kOpenWebsite, kOpenSource, kBuildPack, kStopPack, kWelcomed }; }
+
+struct PackState
+{
+    enum { kIdle, kBuilding, kChecking, kStopped, kDone, kFailed };
+    int phase = kIdle;
+    int done = 0, total = 0;
+    std::string size, left, message, file;
+    bool started = false, outdated = false;
+};
 
 struct MenuItem
 {
@@ -97,6 +106,7 @@ public:
     virtual std::string statusText() const { return {}; }
     virtual SetupState setupState() const { return {}; }
     virtual void setupAction (int) {}
+    virtual PackState packState() const { return {}; }
     virtual void presetAction (bool) {}
 };
 

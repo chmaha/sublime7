@@ -35,6 +35,12 @@ String categoryOfBank (const String& bank)
     return n >= 2 ? category + " " + String (n) : category;
 }
 
+String nameOfFolder (const String& folder)
+{
+    return folder.containsChar (' ') && folder.upToFirstOccurrenceOf (" ", false, false).containsOnly ("0123456789")
+               ? folder.fromFirstOccurrenceOf (" ", false, false).trim() : folder;
+}
+
 int lastTake (const File& folder, const String& prefix)
 {
     int k = 0;
@@ -53,14 +59,12 @@ std::vector<Captures> Library::scanCaptures (const File& root)
         for (const auto& e : RangedDirectoryIterator (bank, false, "*", File::findDirectories))
         {
             const auto dir = e.getFile();
-            const auto folderName = dir.getFileName();
             const int n = std::min (lastTake (dir, "head-"), lastTake (dir, "tail-"));
             if (n == 0) continue;
             Captures c;
             c.folder = dir;
             c.bank = bank.getFileName();
-            c.name = folderName.containsChar (' ') && folderName.upToFirstOccurrenceOf (" ", false, false).containsOnly ("0123456789")
-                         ? folderName.fromFirstOccurrenceOf (" ", false, false).trim() : folderName;
+            c.name = nameOfFolder (dir.getFileName());
             for (int k = 1; k <= n; ++k)
             {
                 c.heads.push_back (dir.getChildFile ("head-" + String (k) + ".flac"));
@@ -91,14 +95,40 @@ void Library::useCaptures (const File& root)
     for (const auto& c : sets)
     {
         Program p;
-        p.id = "LS/" + c.bank + "/" + c.folder.getFileName();
-        p.category = categoryOfBank (c.bank);
-        p.categoryOrder = categoryOrderOf (p.category);
-        p.number = c.folder.getFileName().getIntValue();
-        p.name = c.name;
         p.captures = c;
-        programs.push_back (std::move (p));
+        add (c.bank, c.folder.getFileName(), std::move (p));
     }
+    sort();
+}
+
+void Library::useVapor (std::shared_ptr<VaporBank> bank)
+{
+    programs.clear();
+    const auto names = bank->programNames();
+    for (int i = 0; i < names.size(); ++i)
+    {
+        Program p;
+        p.vapor = bank;
+        p.vaporIndex = i;
+        add (names[i].upToFirstOccurrenceOf ("/", false, false), names[i].fromFirstOccurrenceOf ("/", false, false), std::move (p));
+    }
+    sort();
+}
+
+void Library::add (const String& bank, const String& folderName, Program p)
+{
+    p.key = bank + "/" + folderName;
+    p.id = "LS/" + p.key;
+    p.sourceId = (p.vapor != nullptr ? "Vapor7/" : "LS/") + p.key;
+    p.category = categoryOfBank (bank);
+    p.categoryOrder = categoryOrderOf (p.category);
+    p.number = folderName.getIntValue();
+    p.name = nameOfFolder (folderName);
+    programs.push_back (std::move (p));
+}
+
+void Library::sort()
+{
     std::sort (programs.begin(), programs.end(), [] (const Program& a, const Program& b) {
         if (a.categoryOrder != b.categoryOrder) return a.categoryOrder < b.categoryOrder;
         if (a.category != b.category) return a.category < b.category;
@@ -160,8 +190,6 @@ bool readProgramFile (const File& source, std::array<std::vector<float>, 4>& ch,
 
 namespace
 {
-using Channels = std::array<std::vector<float>, 4>;
-
 size_t captureThreads()
 {
     return std::max (1u, std::thread::hardware_concurrency() / 2);
@@ -218,7 +246,7 @@ std::shared_ptr<concert7::SourceIR> loadCaptures (const Program& program, double
     // one gain for all, kCaptureLevelDb.
     auto src = concert7::makeSourceIR (std::move (h[0].ch), std::move (t[0].ch), {}, true, sr, hostRate, program.name,
                                        kCaptureLevelDb, 1.0f, false);
-    src->presetId = program.id;
+    src->presetId = program.sourceId;
     std::vector<Channels> early, late;
     for (size_t k = 1; k < takes; ++k)
         if (h[k].ok && t[k].ok && std::abs (h[k].sr - sr) < 0.5 && std::abs (t[k].sr - sr) < 0.5)
@@ -243,16 +271,41 @@ std::shared_ptr<concert7::SourceIR> loadCaptures (const Program& program, double
     src->takesLoaded = all;
     return src;
 }
+
+std::shared_ptr<concert7::SourceIR> loadVapor (const Program& program, double hostRate, String& error, bool all,
+                                               const CaptureLevels* levels, const StopCheck& stop)
+{
+    Channels head, tail;
+    double rate = 0.0;
+    if (! program.vapor->render (program.vaporIndex, 1, hostRate, levels, stop, head, tail, rate, error))
+    {
+        if (error.isEmpty()) error = "Could not generate " + program.name;
+        return nullptr;
+    }
+    auto src = concert7::makeSourceIR (std::move (head), std::move (tail), {}, true, rate, hostRate, program.name,
+                                       kCaptureLevelDb, 1.0f, false);
+    src->presetId = program.sourceId;
+    if (! all) return src;
+    VaporTakes takes;
+    takes.start (program.vapor, program.vaporIndex, src, levels);
+    while (! takes.finished())
+    {
+        if (stop && stop()) return nullptr;
+        std::this_thread::sleep_for (std::chrono::milliseconds (2));
+    }
+    return takes.result();
+}
 }
 
 String levelKey (const Program& program)
 {
-    return program.captures.bank + "/" + program.captures.folder.getFileName();
+    return program.key;
 }
 
 std::shared_ptr<concert7::SourceIR> loadProgram (const Program& program, double hostRate, String& error,
-                                                 bool allCaptures, const CaptureLevels* levels)
+                                                 bool allCaptures, const CaptureLevels* levels, const StopCheck& stop)
 {
+    if (program.vapor != nullptr) return loadVapor (program, hostRate, error, allCaptures, levels, stop);
     return loadCaptures (program, hostRate, error, allCaptures, levels);
 }
 }

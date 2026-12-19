@@ -9,6 +9,7 @@
 #include <memory>
 #include <vector>
 #include "dsp/IRDesigner.h"
+#include "VaporSource.h"
 
 namespace sublime
 {
@@ -66,7 +67,10 @@ struct Program
     int categoryOrder = 99;
     int number = 0;
     juce::String name;
+    juce::String key, sourceId;
     Captures captures;
+    std::shared_ptr<VaporBank> vapor;
+    int vaporIndex = -1;
 };
 
 class Library
@@ -75,6 +79,7 @@ public:
     static std::vector<Captures> scanCaptures (const juce::File& root);
     static bool looksLikeCaptures (const juce::File& root);
     void useCaptures (const juce::File& root);
+    void useVapor (std::shared_ptr<VaporBank> bank);
     bool usesCaptures() const { return capturesFolder != juce::File(); }
     juce::File getCapturesFolder() const { return capturesFolder; }
 
@@ -86,13 +91,17 @@ public:
     static int categoryOrderOf (const juce::String& category);
 
 private:
+    void add (const juce::String& bank, const juce::String& folderName, Program program);
+    void sort();
+
     juce::File capturesFolder;
     std::vector<Program> programs;
 };
 
 std::shared_ptr<concert7::SourceIR> loadProgram (const Program& program, double hostRate,
                                                  juce::String& error, bool allCaptures = true,
-                                                 const CaptureLevels* levels = nullptr);
+                                                 const CaptureLevels* levels = nullptr,
+                                                 const StopCheck& stop = {});
 
 juce::String levelKey (const Program& program);
 

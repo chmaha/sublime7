@@ -49,7 +49,7 @@ fi
 if [ "$action" = uninstall ]; then
     rm -rf "$vst3_dir/Sublime7.vst3" "$clap_dir/Sublime7.clap" \
            "$data_dir/LICENSE.txt" "$data_dir/THIRD_PARTY_NOTICES.md" \
-           "$data_dir/Sublime7 Manual.pdf"
+           "$data_dir/Sublime7 Manual.pdf" "$data_dir/Vapor7.irdata"
     rmdir "$data_dir" 2>/dev/null || true
     echo "Sublime7 removed from $vst3_dir, $clap_dir and $data_dir"
     exit 0
@@ -65,7 +65,7 @@ mkdir -p "$vst3_dir" "$clap_dir" "$data_dir"
 rm -rf "$vst3_dir/Sublime7.vst3"
 cp -R "$here/Sublime7.vst3" "$vst3_dir/"
 cp "$here/Sublime7.clap" "$clap_dir/"
-for f in LICENSE.txt THIRD_PARTY_NOTICES.md "Sublime7 Manual.pdf"; do
+for f in LICENSE.txt THIRD_PARTY_NOTICES.md "Sublime7 Manual.pdf" Vapor7.irdata; do
     if [ -f "$here/$f" ]; then cp "$here/$f" "$data_dir/"; fi
 done
 
@@ -74,4 +74,4 @@ echo "  VST3    $vst3_dir/Sublime7.vst3"
 echo "  CLAP    $clap_dir/Sublime7.clap"
 echo "  manual  $data_dir/Sublime7 Manual.pdf"
 echo
-echo "Open Sublime7 in your host: it helps you add the free LiquidSonics captures."
+echo "Open Sublime7 in your host. It plays the Vapor7 programs at once; the gear menu helps you add the free LiquidSonics captures."

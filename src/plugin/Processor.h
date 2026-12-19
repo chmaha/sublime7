@@ -155,6 +155,7 @@ private:
     void updateLateLayout();
     DuckSettings readDuckSettings() const;
     void buildNow();
+    bool otherTakesReady();
     concert7::DesignParams readDesignParams() const;
     bool lateSplitWanted() const;
     std::atomic<int> requestedLateSplit { -1 }, metersShown { 0 };
@@ -215,6 +216,9 @@ private:
     juce::String presetId;
     Status status;
     std::shared_ptr<concert7::SourceIR> source, patternSource;
+    const Program* sourceProgram = nullptr;
+    VaporTakes vaporTakes;
+    std::atomic<bool> interimBuild { false };
     struct RecentBuild
     {
         juce::String sourceId, patternId;

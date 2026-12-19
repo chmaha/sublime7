@@ -6,9 +6,14 @@
 
 **[Website](https://chmaha.github.io/sublime7/)** · **[PDF manual](https://chmaha.github.io/sublime7/Sublime7-Manual.pdf)**
 
-**Weave: convolution that is never the same twice.** Plain convolution freezes one moment of a reverb. Every program here was captured eight times, and the captures differ slightly. Weave moves between those eight real captures, early reflections and tail together, crossfading to a random one each second. Held notes gain a faint shimmer; level and tone stay put. Always on; Low CPU turns it off.
+**Weave: convolution that is never the same twice.** Plain convolution freezes one moment of a reverb. Every program here has eight takes that differ slightly. Weave moves between them, early reflections and tail together, crossfading to a random one each second. Held notes gain a faint shimmer; level and tone stay put. Always on; Low CPU turns it off.
 
-Sublime7 plays the free [LiquidSonics](https://www.liquidsonics.com/) captures of the Bricasti M7: 221 true stereo programs in eleven banks, from halls, plates, rooms and chambers to the second banks and Nonlin. Choosing a program sets the controls to its factory values and plays it at its captured level, and you can reshape it from there:
+Sublime7 plays 221 true stereo programs in eleven banks, from halls, plates, rooms and chambers to the second banks and Nonlin. They come from either of two sources, with the same names and controls:
+
+- **Vapor7**, included: programs modelled on the Bricasti M7. Every sample is generated when you choose a program; there are no recordings inside. The models are fitted to measurements of existing captures.
+- **The free [LiquidSonics](https://www.liquidsonics.com/) captures of the Bricasti M7**, a separate download. When they are there, Sublime7 plays them; the gear menu switches.
+
+Choosing a program sets the controls to its factory values, and you can reshape it from there:
 
 - **Decay Time** rebuilds the captured response to any reverb time from 0.2 to 30 s, with low and high multipliers; double-click the knob to return to the program's factory value.
 - **Early / Late** balance, 32 early-reflection **patterns**, separate roll-offs, and pre-delay with tempo sync.
@@ -34,16 +39,22 @@ The macOS and Windows installers are not signed by Apple or Microsoft, so the sy
 - **macOS:** if the installer is blocked, open *System Settings → Privacy & Security* and click **Open Anyway** next to the message about Sublime7, or clear the download flag in Terminal first: `xattr -d com.apple.quarantine ~/Downloads/Sublime7-*-macos.pkg`.
 - **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
 
-### Add the captures
+### Add the LiquidSonics captures (optional)
 
-The captures are a separate free download from LiquidSonics and are not included in the installers. Until they are added, Sublime7 opens with a start screen that takes you through it:
+Sublime7 plays Vapor7 straight after installing. The captures are a separate free download from LiquidSonics and are not included in the installers. A short welcome the first time you open Sublime7 offers them, and **Add The LiquidSonics Captures** in the gear menu does so at any time:
 
-![The start screen](docs/img/start.webp)
+![Adding the captures](docs/img/start.webp)
 
 1. **Download** opens the [LiquidSonics download](<https://www.liquidsonics.com/dl/serve.php?link=https://us-east-1.linodeobjects.com/liquidsonics/fusion-ir/sources/LiquidSonics_Bricasti_M7_Fusion-IR_Sources.7z>) in your browser (7z, about 2.6 GB). If that link stops working, the archive is on the [LiquidSonics Knowledge Base](https://www.liquidsonics.com/knowledge-base/) under "Can I use the Bricasti M7 captures for free without purchasing a Fusion-IR compatible convolver?"
 2. **Add It** appears when Sublime7 finds the archive in Downloads, Desktop or Documents; or drop the archive on the window, or choose it. There is no need to unpack it. An already unpacked folder works too.
 
-You do this once: every instance and every plugin format uses the same copy.
+You do this once: every instance and every plugin format uses the same copy, and plays it instead of Vapor7.
+
+To switch, open **Programs** in the gear menu and choose **LiquidSonics Captures** or **Vapor7**. The program and your settings stay, and the choice applies to every instance.
+
+### Vapor7 IR pack (optional)
+
+Sublime7 generates each Vapor7 program when you choose it: the first take plays as soon as it is ready, the other seven follow in the background. **Vapor7 IR Pack** in the gear menu writes all 221 programs to one file (1.4 GB, 15 minutes or more), so they load faster at 44.1 and 48 kHz. You can stop and carry on later.
 
 ## Building from source
 
@@ -51,15 +62,16 @@ You do this once: every instance and every plugin format uses the same copy.
     cmake -S sublime7 -B sublime7/build -G Ninja -DCMAKE_BUILD_TYPE=Release
     cmake --build sublime7/build --target Sublime7_VST3 Sublime7_CLAP
 
-The captures are not in this repository; Sublime7 finds them as described above, or in the folder named by the `SUBLIME7_LS` environment variable. [NOTES.md](NOTES.md) covers the layout, the checks in `tools/DevMain.cpp` and the installer scripts. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+The installers put `resources/vapor/Vapor7.irdata` in the Sublime7 data folder (`~/.local/share/Sublime7` on Linux); copy it there after building. The captures are not in this repository; Sublime7 finds them as described above, or in the folder named by the `SUBLIME7_LS` environment variable. [NOTES.md](NOTES.md) covers the layout, the checks in `tools/DevMain.cpp` and the installer scripts. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits and licence
 
 Sublime7 is by chmaha, with [pschopen](https://github.com/pschopen) as co-author. It is free software under the GNU General Public License, version 3 or later ([LICENSE](LICENSE)).
 
-- The interface, Weave, surround, the ducker and the Master Equaliser are by chmaha.
+- The interface, Weave, Vapor, surround, the ducker and the Master Equaliser are by chmaha.
 - The convolution engine, decay rebuilding, roll-offs and delay are based on [Concert7](https://github.com/pschopen/concert7) by pschopen (GPL-3.0-or-later).
-- The LiquidSonics Fusion-IR sources for the Bricasti M7 are not included: Sublime7 plays your own copy. The copyright in the captures rests with Bricasti; LiquidSonics makes them freely available for use in free or commercial convolution products, and any further distribution needs Bricasti's permission. Sublime7 is not affiliated with Bricasti or LiquidSonics.
+- Vapor7 is modelled on the Bricasti M7 and fitted to measurements of existing captures. It holds no recordings, and Bricasti Design has no part in it.
+- The LiquidSonics Fusion-IR sources for the Bricasti M7 are not included: Sublime7 plays your own copy. The copyright in the captures rests with Bricasti; LiquidSonics makes them freely available for use in free or commercial convolution products, and any further distribution needs Bricasti's permission. Sublime7 is not affiliated with or endorsed by Bricasti or LiquidSonics.
 - FFTConvolver and AudioFFT (HiFi-LoFi, MIT), JUCE 8, clap-juce-extensions and the CLAP SDK, stb_truetype, the Fira Sans, Doto, Liberation Sans and League Spartan fonts, and Radix Colors (MIT). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Claude generated some of this code.

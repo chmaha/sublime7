@@ -25,6 +25,7 @@ common()
     cp "$root/LICENSE" "$1/LICENSE.txt"
     cp "$root/THIRD_PARTY_NOTICES.md" "$1/"
     cp "$root/docs/Sublime7-Manual.pdf" "$1/Sublime7 Manual.pdf"
+    cp "$root/resources/vapor/Vapor7.irdata" "$1/"
     mkdir -p "$1/licenses/fonts" "$1/licenses/JUCE" "$1/licenses/clap-juce-extensions" "$1/licenses/clap"
     for f in doto fira leaguespartan; do cp "$root/resources/fonts/$f/OFL.txt" "$1/licenses/fonts/$f-OFL.txt"; done
     cp "$root/resources/fonts/liberation/LICENSE" "$1/licenses/fonts/liberation-LICENSE.txt"
@@ -104,7 +105,7 @@ macos)
     <choice id="vst3" title="VST3 plug-in"><pkg-ref id="com.github.chmaha.sublime7.vst3"/></choice>
     <choice id="clap" title="CLAP plug-in"><pkg-ref id="com.github.chmaha.sublime7.clap"/></choice>
     <choice id="au" title="Audio Unit plug-in"><pkg-ref id="com.github.chmaha.sublime7.au"/></choice>
-    <choice id="data" title="Manual and licences" enabled="false"><pkg-ref id="com.github.chmaha.sublime7.data"/></choice>
+    <choice id="data" title="Vapor7 programs, manual and licences" enabled="false"><pkg-ref id="com.github.chmaha.sublime7.data"/></choice>
     <pkg-ref id="com.github.chmaha.sublime7.vst3" version="$version">vst3.pkg</pkg-ref>
     <pkg-ref id="com.github.chmaha.sublime7.clap" version="$version">clap.pkg</pkg-ref>
     <pkg-ref id="com.github.chmaha.sublime7.au" version="$version">au.pkg</pkg-ref>

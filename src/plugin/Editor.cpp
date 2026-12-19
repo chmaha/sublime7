@@ -77,7 +77,8 @@ SublimeEditor::SublimeEditor (SublimeProcessor& p) : AudioProcessorEditor (p), p
     gui->setProgram (std::min (bank.numPrograms - 1, proc.getCurrentProgram()));
     gui->setLock (proc.getShared().isKept (ParamGroup::Output));
     lastLock = gui->locked();
-    if (ambience::HexGui::kFlow && ! bank.captures) gui->openSetup();
+    if (ambience::HexGui::kFlow && ! bank.ready) gui->openSetup();
+    else if (ambience::HexGui::kFlow && proc.getShared().wantsWelcome()) gui->openWelcome();
     ambience::loadGuiFonts (gfx);
     setResizable (true, false);
     applyConstraints();
@@ -130,7 +131,10 @@ void SublimeEditor::buildBank()
     bank.cats = catPtrs.data();
     bank.numCats = (int) catPtrs.size();
     bank.title = &ambience::sublimeTitle();
+    bank.ready = proc.getShared().hasPrograms();
     bank.captures = proc.getShared().hasCaptures();
+    bank.vapor = proc.getShared().hasVapor();
+    bank.canBuildPack = canBuildPack();
     bank.variant = 2;
     bank.numParams = 0;
     bank.numSets = 1;
@@ -386,6 +390,9 @@ void SublimeEditor::setupAction (int action)
     else if (action == A::kOpenWebsite) URL ("https://chmaha.github.io/sublime7/").launchInDefaultBrowser();
     else if (action == A::kOpenSource) URL ("https://github.com/chmaha/sublime7").launchInDefaultBrowser();
     else if (action == A::kInstallFound) startInstall (foundArchive);
+    else if (action == A::kBuildPack) showProblem (proc.getShared().buildPack());
+    else if (action == A::kWelcomed) proc.getShared().setWelcomed();
+    else if (action == A::kStopPack) proc.getShared().getPackBuilder().stop();
     else if (action == A::kCancel) proc.getShared().getInstaller().cancel();
     else if (action == A::kChooseArchive || action == A::kChooseFolder)
     {
@@ -419,8 +426,59 @@ void SublimeEditor::presetAction (bool save)
     });
 }
 
+bool SublimeEditor::canBuildPack() const
+{
+    auto& shared = proc.getShared();
+    const auto& vapor = shared.getVaporBank();
+    return vapor != nullptr && vapor->canGenerate() && (shared.getSource() == Shared::Source::Vapor || shared.getPackBuilder().isBusy());
+}
+
+ambience::PackState SublimeEditor::packState() const
+{
+    using P = ambience::PackState;
+    using Phase = PackBuilder::Phase;
+    auto& builder = proc.getShared().getPackBuilder();
+    P s;
+    switch (builder.getPhase())
+    {
+        case Phase::Building: s.phase = P::kBuilding; break;
+        case Phase::Checking: s.phase = P::kChecking; break;
+        case Phase::Stopped: s.phase = P::kStopped; break;
+        case Phase::Done: s.phase = P::kDone; break;
+        case Phase::Failed: s.phase = P::kFailed; break;
+        case Phase::Idle: break;
+    }
+    s.done = builder.getDone();
+    s.total = builder.getTotal();
+    s.size = File::descriptionOfSizeInBytes (builder.getSize()).toStdString();
+    s.message = builder.getMessage().toStdString();
+    if (const int left = builder.getSecondsLeft(); left >= 0)
+        s.left = (left < 90 ? String ("about a minute left") : "about " + String ((left + 30) / 60) + " minutes left").toStdString();
+    if (const int left = builder.getSecondsLeft(); left >= 5400) s.left = ("about " + String (left / 3600.0, 1) + " hours left").toStdString();
+    if (const auto& vapor = proc.getShared().getVaporBank(); vapor != nullptr)
+    {
+        if (const auto pack = vapor->getPack()) s.file = pack->getFile().getFullPathName().toStdString();
+        s.outdated = vapor->packIsOutdated();
+    }
+    s.started = proc.getShared().canCarryOnPack();
+    return s;
+}
+
+void SublimeEditor::showProblem (const String& message)
+{
+    if (message.isNotEmpty())
+        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, kPluginName, message, "OK", this);
+}
+
 void SublimeEditor::addFromFile (const File& f)
 {
+    if (f.hasFileExtension ("irdata;irpack"))
+    {
+        const auto problem = proc.getShared().addVapor (f);
+        showProblem (problem);
+        if (problem.isEmpty()) gui->closeSetup();
+        return;
+    }
     if (proc.getShared().hasCaptures() || proc.getShared().getInstaller().isBusy()) return;
     if (f.isDirectory()) useFolder (f);
     else startInstall (f);
@@ -455,6 +513,11 @@ void SublimeEditor::captureState()
     auto& inst = shared.getInstaller();
     const bool finished = inst.getPhase() == CapturesInstaller::Phase::Done;
     if (finished && ! shared.hasCaptures()) shared.addCaptures (inst.getResult());
+    if (gui->welcomeShown() && ! shared.wantsWelcome())
+    {
+        gui->closeWelcome();
+        repaint();
+    }
     if (gui->setupShown() && ! shared.hasCaptures() && ! inst.isBusy() && --findTicks <= 0)
     {
         foundArchive = CapturesInstaller::findArchive();
@@ -464,6 +527,7 @@ void SublimeEditor::captureState()
 
 bool SublimeEditor::isInterestedInFileDrag (const StringArray& files)
 {
+    if (files.size() == 1 && File (files[0]).hasFileExtension ("irdata;irpack")) return true;
     if (proc.getShared().hasCaptures() || proc.getShared().getInstaller().isBusy()) return false;
     for (const auto& f : files)
         if (f.endsWithIgnoreCase (".7z") || f.endsWithIgnoreCase (".zip") || File (f).isDirectory()) return true;
@@ -472,6 +536,11 @@ bool SublimeEditor::isInterestedInFileDrag (const StringArray& files)
 
 void SublimeEditor::filesDropped (const StringArray& files, int, int)
 {
+    if (files.size() == 1 && File (files[0]).hasFileExtension ("irdata;irpack"))
+    {
+        addFromFile (File (files[0]));
+        return;
+    }
     for (const auto& f : files)
         if (f.endsWithIgnoreCase (".7z") || f.endsWithIgnoreCase (".zip") || File (f).isDirectory())
         {
@@ -493,6 +562,8 @@ bool SublimeEditor::option (int which) const
     if (which == kLight) return proc.getShared().isLightTheme();
     if (which == kStartCurrent) return proc.getShared().getStartProgramId() == proc.getPresetId();
     if (which == kStartBuiltIn) return proc.getShared().getStartProgramId().isEmpty();
+    if (which == kFromCaptures) return proc.getShared().getSource() == Shared::Source::Captures;
+    if (which == kFromVapor) return proc.getShared().getSource() == Shared::Source::Vapor;
     if (which == kWet) return proc.getShared().isWetByDefault();
     if (which >= kColour0 && which <= kColour0 + ambience::AmbienceGui::kNumAccents) return proc.getShared().getColour() == which - kColour0;
     const int g = which - kKeep0;
@@ -511,6 +582,8 @@ void SublimeEditor::setOption (int which, bool on)
     else if (which >= kColour0 && which <= kColour0 + ambience::AmbienceGui::kNumAccents) proc.getShared().setColour (which - kColour0);
     else if (which == kStartCurrent) proc.getShared().setStartProgramId (proc.getPresetId());
     else if (which == kStartBuiltIn) proc.getShared().setStartProgramId ({});
+    else if (which == kFromCaptures || which == kFromVapor)
+        showProblem (proc.getShared().setSource (which == kFromVapor ? Shared::Source::Vapor : Shared::Source::Captures));
     else if (which == kWet) proc.getShared().setWetByDefault (on);
     else if (const int g = which - kKeep0; g >= 0 && g < kNumParamGroups)
     {
@@ -598,7 +671,8 @@ void SublimeEditor::timerCallback()
         }
     }
     captureState();
-    if (proc.getShared().hasCaptures() != bank.captures)
+    if (proc.getShared().hasPrograms() != bank.ready || proc.getShared().hasCaptures() != bank.captures || proc.getShared().hasVapor() != bank.vapor
+        || canBuildPack() != bank.canBuildPack)
         refreshBank();
     if (bank.numPrograms > 0)
     {

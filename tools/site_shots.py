@@ -19,7 +19,7 @@ def render(folder, size, theme="dark", colour=1):
     home = folder / "home"
     home.mkdir(parents=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "SUBLIME7_"))}
-    env |= {"HOME": str(home), "SUBLIME7_LS": str(captures)}
+    env |= {"HOME": str(home), "SUBLIME7_LS": str(captures), "SUBLIME7_VAPOR": "off"}
     subprocess.run([str(dev), "gui", "--scale", str(size), "--theme", theme, "--colour", str(colour), "--out", str(folder)], env=env,
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -45,11 +45,11 @@ with tempfile.TemporaryDirectory() as tmp:
         save(Image.open(light / "readme.png"), f"{colour}/light")
     start = Path(tmp) / "start"
     env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "SUBLIME7_"))}
-    env |= {"HOME": str(start), "SUBLIME7_LS": "off"}
+    env |= {"HOME": str(start), "SUBLIME7_LS": "off", "SUBLIME7_VAPOR": str(root / "resources/vapor/Vapor7.irdata")}
     start.mkdir()
-    subprocess.run([str(dev), "start", "--scale", str(scale), "--out", str(start)], env=env, check=True,
+    subprocess.run([str(dev), "vapor", "gui", "--scale", str(scale), "--out", str(start)], env=env, check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    save(Image.open(start / "start.png"), "start")
+    save(Image.open(start / "setup.png"), "start")
     small = Path(tmp) / "small"
     render(small, 1)
     Image.open(small / "readme.png").save(out / "sublime7.png", optimize=True)

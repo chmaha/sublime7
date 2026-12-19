@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0 (2026-12-19)
+
+- **Sublime7 plays as soon as it is installed.** New: **Vapor7**, all 221 programs modelled on the Bricasti M7. Every sample is generated when you choose a program; there are no recordings inside. Each program has eight takes for Weave, and is generated at your sample rate up to 96 kHz.
+- The LiquidSonics captures work as before and are now optional: a short welcome offers them the first time you open Sublime7, and the gear menu at any time. When they are there, Sublime7 plays them; **Programs** in the gear menu switches every instance between the two. Sessions and presets work with either.
+- New in the gear menu: **Vapor7 IR Pack** writes all generated programs to one file (1.4 GB), so they load faster at 44.1 and 48 kHz. It runs in the background, and you can stop it and carry on later.
+
 ## 1.8.1 (2026-12-16)
 
 - The gear menu is one narrow column again. It had become very wide in 1.8.0. Colour, New Instances, Keep On Program Change, Weave, CPU and Surround are now submenus, and Colour and Weave show the current choice.

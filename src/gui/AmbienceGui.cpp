@@ -102,7 +102,7 @@ const char* AmbienceGui::accentName (int accent) { return kAccents[std::clamp (a
 
 int AmbienceGui::sectionAccent() const
 {
-    if (! bank.captures || prog < 0 || prog >= bank.numPrograms) return 1;
+    if (! bank.ready || prog < 0 || prog >= bank.numPrograms) return 1;
     const std::string section = bank.cats[bank.programs[prog].cat];
     for (int i = 0; i < kNumAccents; ++i)
         if (section.rfind (kAccents[i].section, 0) == 0) return i + 1;

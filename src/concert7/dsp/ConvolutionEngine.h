@@ -154,6 +154,7 @@ public:
     bool isIdle() const { return state.load() == Idle; }
     /** True when a new IR is ready for, or being crossfaded by, the audio thread. */
     bool hasHandover() const { const int s = state.load(); return s == Ready || s == Fading; }
+    bool isFading() const { return state.load() == Fading; }
     int getCrossfadeSamples() const { return crossfadeLength; }
 
     static constexpr double kCrossfadeSeconds = 0.08;
