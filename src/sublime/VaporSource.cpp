@@ -202,7 +202,7 @@ bool VaporBank::render (int index, int take, double hostRate, const CaptureLevel
 void VaporTakes::start (std::shared_ptr<VaporBank> bank, int index, std::shared_ptr<const concert7::SourceIR> source, const CaptureLevels* levels)
 {
     cancel();
-    constexpr int count = vapor::kTakes - 1;
+    static constexpr int count = vapor::kTakes - 1;
     first = std::move (source);
     early.assign ((size_t) count, {});
     late.assign ((size_t) count, {});
