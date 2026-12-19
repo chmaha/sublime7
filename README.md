@@ -10,7 +10,7 @@
 
 Sublime7 plays 221 true stereo programs in eleven banks, from halls, plates, rooms and chambers to the second banks and Nonlin. They come from either of two sources, with the same names and controls:
 
-- **Vapor7**, included: programs modelled on the Bricasti M7. Every sample is generated when you choose a program; there are no recordings inside. The models are fitted to measurements of existing captures.
+- **[Vapor7](https://chmaha.github.io/vapor/)**, included: programs modelled on the Bricasti M7. Every sample is generated when you choose a program; there are no recordings inside. The models are fitted to measurements of existing captures.
 - **The free [LiquidSonics](https://www.liquidsonics.com/) captures of the Bricasti M7**, a separate download. When they are there, Sublime7 plays them; the gear menu switches.
 
 Choosing a program sets the controls to its factory values, and you can reshape it from there:
@@ -54,7 +54,7 @@ To switch, open **Programs** in the gear menu and choose **LiquidSonics Captures
 
 ### Vapor7 IR pack (optional)
 
-Sublime7 generates each Vapor7 program when you choose it: the first take plays as soon as it is ready, the other seven follow in the background. **Vapor7 IR Pack** in the gear menu writes all 221 programs to one file (1.4 GB, 15 minutes or more), so they load faster at 44.1 and 48 kHz. You can stop and carry on later.
+Sublime7 generates each Vapor7 program when you choose it: the first take plays as soon as it is ready, the other seven follow in the background. **Vapor7 IR Pack** in the gear menu writes all 221 programs to one file (1.4 GB, 15 minutes or more), so they load faster at 44.1 and 48 kHz. You can stop and carry on later. Or download the [finished pack](https://github.com/chmaha/vapor/releases/tag/vapor7-1.0) and drop it on the window.
 
 ## Building from source
 
@@ -68,7 +68,7 @@ The installers put `resources/vapor/Vapor7.irdata` in the Sublime7 data folder (
 
 Sublime7 is by chmaha, with [pschopen](https://github.com/pschopen) as co-author. It is free software under the GNU General Public License, version 3 or later ([LICENSE](LICENSE)).
 
-- The interface, Weave, Vapor, surround, the ducker and the Master Equaliser are by chmaha.
+- The interface, Weave, [Vapor](https://github.com/chmaha/vapor), surround, the ducker and the Master Equaliser are by chmaha.
 - The convolution engine, decay rebuilding, roll-offs and delay are based on [Concert7](https://github.com/pschopen/concert7) by pschopen (GPL-3.0-or-later).
 - Vapor7 is modelled on the Bricasti M7 and fitted to measurements of existing captures. It holds no recordings, and Bricasti Design has no part in it.
 - The LiquidSonics Fusion-IR sources for the Bricasti M7 are not included: Sublime7 plays your own copy. The copyright in the captures rests with Bricasti; LiquidSonics makes them freely available for use in free or commercial convolution products, and any further distribution needs Bricasti's permission. Sublime7 is not affiliated with or endorsed by Bricasti or LiquidSonics.

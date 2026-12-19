@@ -66,7 +66,7 @@
 <p class="lede">Sublime7 is a free, open source true stereo and surround convolution reverb with Weave. It plays 221 programs modelled on the Bricasti M7, or real captures of it, never exactly the same way twice with Weave, and lets you reshape them instead of only playing them back.</p>
 <p>The programs come from one of two sources, with the same names, levels and controls:</p>
 <ul>
-  <li><b>Vapor7</b> is included. Its programs are modelled on the Bricasti M7 and fitted to measurements of existing captures. Every sample is generated when you choose a program, at your sample rate up to 96 kHz; there are no recordings inside.</li>
+  <li><b>Vapor7</b> is included. Its programs are modelled on the Bricasti M7 and fitted to measurements of existing captures. Every sample is generated when you choose a program, at your sample rate up to 96 kHz; there are no recordings inside. More about Vapor: <a href="https://chmaha.github.io/vapor/">chmaha.github.io/vapor</a>.</li>
   <li><b>LiquidSonics' Fusion-IR sources for the Bricasti M7</b> are real captures, a free download that Sublime7 helps you add (2.1). When they are there, Sublime7 plays them; you can switch at any time (2.2).</li>
 </ul>
 <p>Both hold 221 programs in eleven banks, each with eight takes of a true stereo response (left into left and right, right into left and right). A program you have just loaded has the controls at its factory settings, and Weave moves between its takes (see below). From there you can:</p>
@@ -123,7 +123,7 @@
 <h2 id="pack">2.3 The Vapor7 IR pack</h2>
 <p>Sublime7 generates each Vapor7 program when you choose it and stores nothing on disk, so you do not need the IR pack. With it, programs load faster at 44.1 and 48 kHz; at higher rates they are still generated.</p>
 <p>With Vapor7 playing, choose <b>Vapor7 IR Pack</b> in the options menu and click <b>Build IR Pack</b>. Sublime7 writes all 221 programs with eight takes each to <code>Vapor7.irpack</code>: 1.4 GB and 15 minutes or more. The folder is <code>~/.local/share/Sublime7</code> on Linux, <code>~/Library/Application Support/Sublime7</code> on macOS and <code>%LOCALAPPDATA%\Sublime7</code> on Windows. You can keep playing meanwhile, and close the window: it goes on while an instance of Sublime7 is open. <b>Stop</b> keeps the finished programs, and <b>Carry On</b> continues from there. Delete the file to go back to generating every program.</p>
-<p>You can also drop a <code>Vapor7.irpack</code> or a newer <code>Vapor7.irdata</code> on the window. New data is used the next time the host starts. An IR pack made from other data is then left alone and programs are generated; build the IR pack again to replace it. Until the new one is finished you need space for both.</p>
+<p>You can also download the <a href="https://github.com/chmaha/vapor/releases/tag/vapor7-1.0">finished IR pack</a>, or a newer <code>Vapor7.irdata</code>, and drop it on the window. New data is used the next time the host starts. An IR pack made from other data is then left alone and programs are generated; build the IR pack again to replace it. Until the new one is finished you need space for both.</p>
 
 <h1 id="window"><span class="num">3</span> The main window</h1>
 <p>The window reads from left to right like the signal: early reflections, the late tail, the output stage and the meters. The bar along the bottom opens the Advanced Controls and the Master Equaliser. Drag the corner of the window to resize it.</p>
@@ -350,7 +350,7 @@
 <p>Sublime7 is free software: you can redistribute it and modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope that it will be useful, but without any warranty; without even the implied warranty of merchantability or fitness for a particular purpose. The source code is at <a href="https://github.com/chmaha/sublime7">github.com/chmaha/sublime7</a>.</p>
 <ul>
   <li><b>Concert7</b> by pschopen, GPL-3.0-or-later: convolution engine, decay rebuilding, early patterns, delay. <a href="https://github.com/pschopen/concert7">github.com/pschopen/concert7</a></li>
-  <li><b>Vapor7</b> by chmaha, GPL-3.0-or-later: programs modelled on the Bricasti M7 and fitted to measurements of existing captures. Every sample is generated; there are no recordings inside.</li>
+  <li><b>Vapor7</b> by chmaha, GPL-3.0-or-later: programs modelled on the Bricasti M7 and fitted to measurements of existing captures. Every sample is generated; there are no recordings inside. <a href="https://github.com/chmaha/vapor">github.com/chmaha/vapor</a></li>
   <li><b>LiquidSonics Fusion-IR sources for the Bricasti M7</b> (not included): played from your own copy. The copyright in the captures rests with Bricasti; LiquidSonics makes them freely available for free or commercial convolution products, and any further distribution needs Bricasti's permission. Sublime7 is not affiliated with or endorsed by Bricasti or LiquidSonics.</li>
   <li><b>FFTConvolver</b> and <b>AudioFFT</b> by HiFi-LoFi, MIT licence; AudioFFT's fallback FFT is based on Takuya Ooura's routines.</li>
   <li><b>JUCE</b> 8, used under the AGPL-3.0; <b>clap-juce-extensions</b> and the <b>CLAP</b> SDK, MIT licence.</li>
