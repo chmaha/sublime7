@@ -2587,6 +2587,18 @@ int play (double rate, int block)
    #endif
     std::cout << "browsed 60 programs: the last one heard after " << String (after, 0) << " ms; memory " << String (memory, 0) << " MB before, "
               << String (peak, 0) << " peak, " << String (memoryMb(), 0) << " after" << std::endl;
+    {
+        proc.setLowCpu (true);
+        proc.prepareToPlay (rate, block);
+        proc.waitUntilIdle (30000);
+        const int target = (proc.getCurrentProgram() + 1) % programs;
+        proc.setCurrentProgram (target);
+        const String name = proc.library().getPrograms()[(size_t) target].name;
+        const double low = waitFor ([&] { return proc.getStatus().presetName == name && ! proc.getStatus().loading; });
+        const double again = [&] { proc.setLowCpu (false); proc.prepareToPlay (rate, block); return waitFor (woven); }();
+        std::cout << "Low CPU: " << name << " after " << String (low, 0) << " ms; switched off, all takes after " << String (again, 0) << " ms" << std::endl;
+        if (low < 0 || again < 0) fail ("Low CPU");
+    }
     return failures;
 }
 

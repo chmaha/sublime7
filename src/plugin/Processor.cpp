@@ -1116,7 +1116,7 @@ void SublimeProcessor::buildNow()
             if (loaded == nullptr)
             {
                 setStatusMessage ("Loading...", true);
-                loaded = loadProgram (*program, sr, error, ! quick, levels, stop);
+                loaded = loadProgram (*program, sr, error, captures && ! quick, levels, stop);
             }
             if (loaded == nullptr)
             {
