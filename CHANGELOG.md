@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.9.1 (2026-12-20)
 
 - Vapor7 programs are generated at 48 kHz at most, which covers everything you can hear, and converted to the rate of your project. The **Vapor7 IR Pack** now works at every sample rate.
+- With Low CPU on, a new program plays after its first take. Before, it waited for all eight, although Low CPU uses only one.
 
 ## 1.9.0 (2026-12-19)
 

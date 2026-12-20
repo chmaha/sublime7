@@ -1022,7 +1022,7 @@ void HexGui::drawPack()
     const double x = kSetupX0 + 32, x1 = kSetupX1 - 32, y0 = kSetupY1 - 46, y1 = kSetupY1 - 18;
     text (x, kSetupY0 + 34, "VAPOR7 IR PACK", fCaps, th.ac, 1, 0);
     double y = wrapText (x, kSetupY0 + 62, x1 - x, "Sublime7 generates each Vapor7 program when you choose it, so you do not need the IR pack. "
-                         "With it, programs load faster at 44.1 and 48 kHz. At higher rates they are still generated.", fUi, th.t1, 20);
+                         "With it, programs load faster, at every sample rate.", fUi, th.t1, 20);
     wrapText (x, y + 6, x1 - x, "All 221 programs with eight takes each: 1.4 GB, 15 minutes or more. You can keep playing while it is built, stop at any time and carry on later.", fUi, th.t3, 20);
     const double sy = kSetupY0 + 200;
     if (busy || checking || (st.phase == PackState::kStopped && st.total > 0 && st.file.empty()))

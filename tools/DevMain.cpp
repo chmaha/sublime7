@@ -2542,7 +2542,7 @@ int play (double rate, int block)
     const double tPrepare = ms() - t0;
     auto waitFor = [&] (std::function<bool()> ok) {
         const double from = ms();
-        while (ms() - from < 30000.0)
+        while (ms() - from < 60000.0)
         {
             buf.clear();
             proc.processBlock (buf, midi);
