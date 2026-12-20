@@ -54,7 +54,7 @@ To switch, open **Programs** in the gear menu and choose **LiquidSonics Captures
 
 ### Vapor7 IR pack (optional)
 
-Sublime7 generates each Vapor7 program when you choose it: the first take plays as soon as it is ready, the other seven follow in the background. **Vapor7 IR Pack** in the gear menu writes all 221 programs to one file (1.4 GB, 15 minutes or more), so they load faster at 44.1 and 48 kHz. You can stop and carry on later. Or download the [finished pack](https://github.com/chmaha/vapor/releases/tag/vapor7-1.0) and drop it on the window.
+Sublime7 generates each Vapor7 program when you choose it: the first take plays as soon as it is ready, the other seven follow in the background. **Vapor7 IR Pack** in the gear menu writes all 221 programs to one file (1.4 GB, 15 minutes or more), so they load faster. You can stop and carry on later. Or download the [finished pack](https://github.com/chmaha/vapor/releases/tag/vapor7-1.0) and drop it on the window.
 
 ## Building from source
 
@@ -66,7 +66,7 @@ The installers put `resources/vapor/Vapor7.irdata` in the Sublime7 data folder (
 
 ## Credits and licence
 
-Sublime7 is by chmaha, with [pschopen](https://github.com/pschopen) as co-author. It is free software under the GNU General Public License, version 3 or later ([LICENSE](LICENSE)).
+Sublime7 is created and developed by chmaha, with contributions from [pschopen](https://github.com/pschopen). It is free software under the GNU General Public License, version 3 or later ([LICENSE](LICENSE)).
 
 - The interface, Weave, [Vapor](https://github.com/chmaha/vapor), surround, the ducker and the Master Equaliser are by chmaha.
 - The convolution engine, decay rebuilding, roll-offs and delay are based on [Concert7](https://github.com/pschopen/concert7) by pschopen (GPL-3.0-or-later).
