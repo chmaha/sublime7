@@ -11,7 +11,7 @@ namespace sublime
 {
 namespace
 {
-constexpr double kCaptureRate = 96000.0;
+constexpr double kCaptureRate = 96000.0, kHighestRate = 48000.0;
 constexpr int64 kLargestFile = 256 << 20;
 }
 
@@ -160,7 +160,7 @@ bool VaporBank::render (int index, int take, double hostRate, const CaptureLevel
                         Channels& head, Channels& tail, double& rate, String& error)
 {
     float unit = 0.0f;
-    if (const auto from = getPack(); from != nullptr && (! canGenerate() || hostRate <= from->getHeader().rate))
+    if (const auto from = getPack(); from != nullptr && (! canGenerate() || std::min (hostRate, kHighestRate) <= from->getHeader().rate))
     {
         float gainDb = 0.0f;
         const int at = canGenerate() ? from->programNames().indexOf (String::fromUTF8 (generator.program (index).name.c_str())) : index;
@@ -176,12 +176,12 @@ bool VaporBank::render (int index, int take, double hostRate, const CaptureLevel
     {
         const bool first = take == 1;
         vapor::Pair made;
-        if (! generate (index, take, roundToInt (std::min (hostRate, kCaptureRate)),
+        if (! generate (index, take, roundToInt (std::min (hostRate, kHighestRate)),
                         first ? jlimit (1, vapor::kPaths, (int) std::thread::hardware_concurrency()) : 1,
                         first ? Order::First : Order::Others, stop, made)) return false;
         head = std::move (made.head.path);
         tail = std::move (made.tail.path);
-        rate = std::min (hostRate, kCaptureRate);
+        rate = std::min (hostRate, kHighestRate);
         unit = (float) (kCaptureRate / rate);
     }
     const auto longest = (size_t) (concert7::kMaxIRSeconds * rate);

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Vapor7 programs are generated at 48 kHz at most, which covers everything you can hear, and converted to the rate of your project. The **Vapor7 IR Pack** now works at every sample rate.
+
 ## 1.9.0 (2026-12-19)
 
 - **Sublime7 plays as soon as it is installed.** New: **Vapor7**, all 221 programs modelled on the Bricasti M7. Every sample is generated when you choose a program; there are no recordings inside. Each program has eight takes for Weave, and is generated at your sample rate up to 96 kHz.
