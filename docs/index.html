@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sublime7 · free true stereo and surround convolution reverb</title>
-<meta name="description" content="Sublime7 is a free, open source true stereo and surround convolution reverb with Weave (VST3, CLAP, AU): 221 programs modelled on the Bricasti M7, or LiquidSonics' free captures of it, never exactly the same twice, decay rebuilding, a Master Equaliser and surround up to 9.1.6.">
+<meta name="description" content="Sublime7 is a free, open source true stereo and surround convolution reverb with Weave (VST3, CLAP, AU): 221 programs modelled on the Bricasti M7, never exactly the same twice, decay rebuilding, a Master Equaliser and surround up to 9.1.6.">
 <link rel="stylesheet" href="css/style.css">
 <script src="js/site.js"></script>
 </head>
@@ -38,7 +38,7 @@
   <div class="wrap">
     <div class="eyebrow">Free &amp; open source &middot; VST3 &middot; CLAP &middot; AU &middot; Linux, macOS, Windows</div>
     <h1>221 reverbs,<br><em>shaped your way.</em></h1>
-    <p class="lead">Sublime7 plays 221 programs modelled on the Bricasti M7, from intimate rooms to vast churches, in true stereo, as soon as it is installed. Add LiquidSonics' free captures of the M7 and it plays those instead. With <b>Weave</b> they are never exactly the same twice. Then it goes further than playback: rebuild any program to a new decay time, rebalance early and late, swap in another reflection pattern, set how much of the very low end rings, duck the reverb under the input, and finish with a five-band Master Equaliser. On a surround track every speaker pair gets its own decorrelated reverb, up to 9.1.6.</p>
+    <p class="lead">Sublime7 plays 221 programs modelled on the Bricasti M7, from intimate rooms to vast churches, in true stereo, as soon as it is installed. With <b>Weave</b> they are never exactly the same twice. Then it goes further than playback: rebuild any program to a new decay time, rebalance early and late, swap in another reflection pattern, set how much of the very low end rings, duck the reverb under the input, and finish with a five-band Master Equaliser. On a surround track every speaker pair gets its own decorrelated reverb, up to 9.1.6.</p>
     <div class="cta">
       <a class="btn primary" href="#download">Download</a>
       <a class="btn ghost" href="Sublime7-Manual.pdf">Read the manual</a>
@@ -72,7 +72,7 @@
       <div class="card">
         <div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
         <h3>221 programs, factory settings</h3>
-        <p><a href="https://chmaha.github.io/vapor/">Vapor7</a> is included: programs modelled on the Bricasti M7, every sample generated, no recordings inside. Or add the <a href="#captures">free LiquidSonics captures</a>. Every control starts at its factory setting.</p>
+        <p><a href="https://chmaha.github.io/vapor/">Vapor7</a> is included: programs modelled on the Bricasti M7, every sample generated, no recordings inside. Every control starts at its factory setting.</p>
       </div>
       <div class="card">
         <div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
@@ -136,7 +136,7 @@
         <li data-n="2"><span class="n">2</span><div><b>Program</b><span>Click for the list of programs in the category.</span></div></li>
         <li data-n="3"><span class="n">3</span><div><b>Previous / next</b><span>The arrows either side of the display step through every program.</span></div></li>
         <li data-n="4"><span class="n">4</span><div><b>Save and load</b><span>Saves the program and every setting as a preset file, and loads it again.</span></div></li>
-        <li data-n="5"><span class="n">5</span><div><b>Options</b><span>Light theme, colour, how new instances start, Weave style, CPU modes, the settings to keep on program change, the captures, and the surround switches.</span></div></li>
+        <li data-n="5"><span class="n">5</span><div><b>Options</b><span>Light theme, colour, how new instances start, Weave style, CPU modes, the settings to keep on program change, the Vapor7 IR pack, and the surround switches.</span></div></li>
         <li data-n="6"><span class="n">6</span><div><b>Pre-delay</b><span>Delay before the reverb, 0 to 500 ms.</span></div></li>
         <li data-n="7"><span class="n">7</span><div><b>Tempo sync</b><span>Locks the pre-delay to the host tempo; the knob then picks a note value, 1/64 to 1/2.</span></div></li>
         <li data-n="8"><span class="n">8</span><div><b>Early / Late</b><span>Left of centre cuts the tail, right cuts the early reflections; the value is shown as level figures, such as 18/20 (20 = full).</span></div></li>
@@ -265,52 +265,40 @@
     <div class="sec-head">
       <div class="eyebrow">Download</div>
       <h2>Get Sublime7</h2>
-      <p>Version <span data-release="version">1.9.1</span> &middot; free, GPL-3.0-or-later</p>
+      <p>Version <span data-release="version">2.0.0</span> &middot; free, GPL-3.0-or-later</p>
     </div>
     <div class="grid dl-grid">
       <div class="card dl-card">
         <h3>Linux</h3>
         <p class="fmt">VST3 &middot; CLAP &middot; x86-64</p>
         <p>Unpack it and run <code>./install.sh</code> in the folder. Add <code>--system</code> (with sudo) for all users, or <code>--uninstall</code> to remove.</p>
-        <a class="btn primary" data-asset="linux-x86_64.tar.gz" href="https://github.com/chmaha/sublime7/releases/download/v1.9.1/Sublime7-1.9.1-linux-x86_64.tar.gz">Download for Linux</a>
-        <span class="size" data-size="linux-x86_64.tar.gz">10 MB</span>
+        <a class="btn primary" data-asset="linux-x86_64.tar.gz" href="https://github.com/chmaha/sublime7/releases/download/v2.0.0/Sublime7-2.0.0-linux-x86_64.tar.gz">Download for Linux</a>
+        <span class="size" data-size="linux-x86_64.tar.gz">22 MB</span>
       </div>
       <div class="card dl-card">
         <h3>Windows</h3>
         <p class="fmt">VST3 &middot; CLAP &middot; 64-bit</p>
         <p>Run the installer and choose your formats. It is not signed: if Windows warns, choose More info, then Run anyway.</p>
-        <a class="btn primary" data-asset="windows-x64.exe" href="https://github.com/chmaha/sublime7/releases/download/v1.9.1/Sublime7-1.9.1-windows-x64.exe">Download for Windows</a>
-        <span class="size" data-size="windows-x64.exe">8 MB</span>
+        <a class="btn primary" data-asset="windows-x64.exe" href="https://github.com/chmaha/sublime7/releases/download/v2.0.0/Sublime7-2.0.0-windows-x64.exe">Download for Windows</a>
+        <span class="size" data-size="windows-x64.exe">21 MB</span>
       </div>
       <div class="card dl-card">
         <h3>macOS</h3>
         <p class="fmt">VST3 &middot; CLAP &middot; AU &middot; Apple silicon and Intel, 10.15+</p>
         <p>Open the installer and choose your formats. It is not signed: if macOS blocks it, go to System Settings &rarr; Privacy &amp; Security &rarr; Open Anyway.</p>
-        <a class="btn primary" data-asset="macos.pkg" href="https://github.com/chmaha/sublime7/releases/download/v1.9.1/Sublime7-1.9.1-macos.pkg">Download for macOS</a>
-        <span class="size" data-size="macos.pkg">24 MB</span>
+        <a class="btn primary" data-asset="macos.pkg" href="https://github.com/chmaha/sublime7/releases/download/v2.0.0/Sublime7-2.0.0-macos.pkg">Download for macOS</a>
+        <span class="size" data-size="macos.pkg">35 MB</span>
       </div>
     </div>
     <p class="note">The <a href="Sublime7-Manual.pdf">PDF manual</a> covers installation and every control. Every release is on the <a href="https://github.com/chmaha/sublime7/releases">releases page</a>, and the source is on <a href="https://github.com/chmaha/sublime7">GitHub</a>.</p>
-    <div class="split captures" id="captures">
-      <div>
-        <h3 class="light-head">Want the captures too?</h3>
-        <p>Sublime7 plays Vapor7 straight away. It also plays LiquidSonics' free Bricasti M7 captures, which are not included: choose <b>Add The Captures</b> in the welcome, or <b>Add The LiquidSonics Captures</b> in the gear menu later, to add them once for every format and instance.</p>
-        <ul class="ticks">
-          <li><b><a href="https://www.liquidsonics.com/dl/serve.php?link=https://us-east-1.linodeobjects.com/liquidsonics/fusion-ir/sources/LiquidSonics_Bricasti_M7_Fusion-IR_Sources.7z">Download the archive</a></b> from LiquidSonics (7z, about 2.6 GB). If the link stops working, it is on the <a href="https://www.liquidsonics.com/knowledge-base/">LiquidSonics Knowledge Base</a>, under "Can I use the Bricasti M7 captures for free without purchasing a Fusion-IR compatible convolver?"</li>
-          <li><b>No need to unpack it:</b> Sublime7 finds it in your Downloads folder, or takes it dropped on the window, and does the rest.</li>
-          <li><b>Switch at any time:</b> with the captures added, <b>Programs</b> in the gear menu changes between them and Vapor7, with the same program and settings.</li>
-        </ul>
-      </div>
-      <div class="shot"><img src="img/start.webp" alt="The Sublime7 screen with the steps to add the captures" width="1592" height="618" loading="lazy"></div>
-    </div>
   </div>
 </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>Sublime7 <span data-release="version">1.9.1</span> &middot; free software under the GNU GPL, version 3 or later</span>
-    <p class="credits">Sublime7 is created and developed by chmaha, with contributions from pschopen. The convolution engine, decay rebuilding, roll-offs and delay are based on Concert7 by pschopen (GPL-3.0-or-later), with FFTConvolver by HiFi-LoFi. Weave, <a href="https://chmaha.github.io/vapor/">Vapor</a>, surround, the ducker, the Master Equaliser and the interface are by chmaha. Vapor7 is modelled on the Bricasti M7 and fitted to measurements of existing captures; it holds no recordings. The LiquidSonics Fusion-IR sources for the Bricasti M7 are played from your own copy and not included; their copyright rests with Bricasti. Sublime7 is not affiliated with or endorsed by Bricasti or LiquidSonics. Built with JUCE and clap-juce-extensions; fonts Fira Sans, Doto, Liberation Sans and League Spartan under the SIL Open Font License; colours from Radix Colors (MIT). VST is a registered trademark of Steinberg Media Technologies GmbH. Claude generated some of this code. Full notices are in the manual and in every download.</p>
+    <span>Sublime7 <span data-release="version">2.0.0</span> &middot; free software under the GNU GPL, version 3 or later</span>
+    <p class="credits">Sublime7 is created and developed by chmaha, with contributions from pschopen. The convolution engine, decay rebuilding, roll-offs and delay are based on Concert7 by pschopen (GPL-3.0-or-later), with FFTConvolver by HiFi-LoFi. Weave, <a href="https://chmaha.github.io/vapor/">Vapor</a>, surround, the ducker, the Master Equaliser and the interface are by chmaha. Vapor7 is modelled on the Bricasti M7 and fitted to measurements of existing captures; it holds no recordings. Sublime7 is not affiliated with or endorsed by Bricasti. Built with JUCE and clap-juce-extensions; fonts Fira Sans, Doto, Liberation Sans and League Spartan under the SIL Open Font License; colours from Radix Colors (MIT). VST is a registered trademark of Steinberg Media Technologies GmbH. Claude generated some of this code. Full notices are in the manual and in every download.</p>
   </div>
 </footer>
 </body>

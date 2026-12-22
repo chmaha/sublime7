@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0 (2026-12-22)
+
+- **Sublime7 plays Vapor7 only.** The LiquidSonics captures are no longer read or offered: the welcome, the steps to add them and **Programs** in the gear menu are gone. Everything Sublime7 plays now comes with the installer.
+- Sessions and presets from version 1 open with the same program and settings, whichever source they were made with.
+- If you had added the captures, you can delete their folder and free about 2.6 GB. The manual says where it is.
+- If the Vapor7 data file is missing or damaged, Sublime7 says so and lets you choose the file.
+- Fixed: a session, preset or undo loaded right after a program change could come back with the program's factory settings instead of its own.
+
 ## 1.9.1 (2026-12-20)
 
 - Vapor7 programs are generated at 48 kHz at most, which covers everything you can hear, and converted to the rate of your project. The **Vapor7 IR Pack** now works at every sample rate.

@@ -47,7 +47,7 @@ public:
     std::vector<std::string> choiceNames (int k) const override;
     bool option (int which) const override;
     void setOption (int which, bool on) override;
-    ambience::SetupState setupState() const override;
+    std::string setupProblem() const override;
     void setupAction (int action) override;
     void presetAction (bool save) override;
 
@@ -70,9 +70,6 @@ private:
     juce::RangedAudioParameter* at (int k) const;
     void refreshBank();
     double balance() const;
-    void startInstall (const juce::File& archive);
-    void useFolder (const juce::File& folder);
-    void captureState();
 
     SublimeProcessor& proc;
     std::vector<std::string> names, cats;
@@ -94,10 +91,6 @@ private:
     double pixScale = 1.0;
     juce::LookAndFeel_V4 menuLook;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::File foundArchive;
-    juce::String setupMessage;
-    bool setupDone = false;
-    int findTicks = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SublimeEditor)
 };

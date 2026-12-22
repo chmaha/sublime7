@@ -33,6 +33,8 @@ public:
 
     bool read (int index, int take, Channels& head, Channels& tail, float& gainDb, juce::String& error);
 
+    std::array<float, 3> levelsOf (int index) const;
+
     static juce::String check (const juce::File& file);
 
 private:

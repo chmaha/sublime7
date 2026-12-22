@@ -5,7 +5,6 @@
 
 #include <juce_core/juce_core.h>
 #include <cmath>
-#include <map>
 #include <memory>
 #include <vector>
 #include "dsp/IRDesigner.h"
@@ -13,25 +12,16 @@
 
 namespace sublime
 {
-struct Captures
+/** Gain (dB) of every program: the programs keep their own levels. */
+inline constexpr float kProgramLevelDb = -34.0f;
+
+struct FactorySettings
 {
-    juce::File folder;
-    juce::String bank;
-    juce::String name;
-    std::vector<juce::File> heads, tails;
-
-    bool isValid() const { return ! heads.empty() && heads.size() == tails.size(); }
-};
-
-/** Gain (dB) of the LiquidSonics captures, which keep their own level per program. */
-inline constexpr float kCaptureLevelDb = -34.0f;
-
-struct CaptureLevels
-{
+    // from the Vapor7 data file or IR pack
     float headDb = 0.0f, tailDb = 0.0f, masterDb = 0.0f;
 
     // The factory settings of the program. After a program change
-    // the controls show these values and act relative to them, so the factory setting plays the capture unchanged.
+    // the controls show these values and act relative to them, so the factory setting plays the program unchanged.
     // 0 = none (no table entry, or not used by the program; the control keeps its own default and meaning).
     float reverbTime = 0.0f;             // s
     float predelayMs = -1.0f;            // ms, < 0 = none
@@ -49,7 +39,7 @@ struct CaptureLevels
     // value, boost above
     bool vlfTimed = false;
     concert7::VlfCourse vlfCut, vlfBoost;
-    // the delay (echo) in the factory program, level (dB, <= -21 = off) and time (ms); the capture already holds
+    // the delay (echo) in the factory program, level (dB, <= -21 = off) and time (ms); the program already holds
     // it, so its factory setting adds nothing
     float delayDb = -21.0f, delayMs = 0.0f;
 
@@ -57,8 +47,6 @@ struct CaptureLevels
     float headGain() const { return gain (headDb) * gain (masterDb); }
     float tailGain() const { return gain (tailDb) * gain (masterDb); }
 };
-
-using LevelTable = std::map<juce::String, CaptureLevels>;
 
 struct Program
 {
@@ -68,20 +56,15 @@ struct Program
     int number = 0;
     juce::String name;
     juce::String key, sourceId;
-    Captures captures;
     std::shared_ptr<VaporBank> vapor;
     int vaporIndex = -1;
+    FactorySettings factory;
 };
 
 class Library
 {
 public:
-    static std::vector<Captures> scanCaptures (const juce::File& root);
-    static bool looksLikeCaptures (const juce::File& root);
-    void useCaptures (const juce::File& root);
     void useVapor (std::shared_ptr<VaporBank> bank);
-    bool usesCaptures() const { return capturesFolder != juce::File(); }
-    juce::File getCapturesFolder() const { return capturesFolder; }
 
     const std::vector<Program>& getPrograms() const { return programs; }
     const Program* find (const juce::String& id) const;
@@ -94,17 +77,13 @@ private:
     void add (const juce::String& bank, const juce::String& folderName, Program program);
     void sort();
 
-    juce::File capturesFolder;
     std::vector<Program> programs;
 };
 
 std::shared_ptr<concert7::SourceIR> loadProgram (const Program& program, double hostRate,
-                                                 juce::String& error, bool allCaptures = true,
-                                                 const CaptureLevels* levels = nullptr,
+                                                 juce::String& error, bool allTakes = true,
+                                                 const FactorySettings* levels = nullptr,
                                                  const StopCheck& stop = {});
 
 juce::String levelKey (const Program& program);
-
-bool readProgramFile (const juce::File& source, std::array<std::vector<float>, 4>& channels, double& sampleRate,
-                      juce::String& error);
 }

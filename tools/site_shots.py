@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Sublime7 website screenshots: renders the plugin with the dev tool, writes docs/img/<colour>/*.webp, start.webp and sublime7.png
+# Sublime7 website screenshots: renders the plugin with the dev tool, writes docs/img/<colour>/*.webp and sublime7.png
 # Copyright (C) 2026 chmaha, GPL-3.0-or-later
 import os, subprocess, tempfile
 from pathlib import Path
@@ -12,14 +12,14 @@ colours = ["violet", "sky", "amber", "tomato", "mint", "pink", "lime"]
 panel_top = int(412 * scale)
 tabs = {"advanced": "advanced", "ducker": "ducker", "eq": "readme", "surround": "surround-tab"}
 out = root / "docs/img"
-captures = Path(os.environ.get("SUBLIME7_LS", Path.home() / ".local/share/Sublime7/LiquidSonics Bricasti M7 Fusion-IR Sources"))
+data = root / "resources/vapor/Vapor7.irdata"
 
 
 def render(folder, size, theme="dark", colour=1):
     home = folder / "home"
     home.mkdir(parents=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "SUBLIME7_"))}
-    env |= {"HOME": str(home), "SUBLIME7_LS": str(captures), "SUBLIME7_VAPOR": "off"}
+    env |= {"HOME": str(home), "SUBLIME7_VAPOR": str(data), "SUBLIME7_PACK": "off"}
     subprocess.run([str(dev), "gui", "--scale", str(size), "--theme", theme, "--colour", str(colour), "--out", str(folder)], env=env,
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -43,13 +43,6 @@ with tempfile.TemporaryDirectory() as tmp:
         light = Path(tmp) / f"{colour}-light"
         render(light, scale, "light", i)
         save(Image.open(light / "readme.png"), f"{colour}/light")
-    start = Path(tmp) / "start"
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "SUBLIME7_"))}
-    env |= {"HOME": str(start), "SUBLIME7_LS": "off", "SUBLIME7_VAPOR": str(root / "resources/vapor/Vapor7.irdata")}
-    start.mkdir()
-    subprocess.run([str(dev), "vapor", "gui", "--scale", str(scale), "--out", str(start)], env=env, check=True,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    save(Image.open(start / "setup.png"), "start")
     small = Path(tmp) / "small"
     render(small, 1)
     Image.open(small / "readme.png").save(out / "sublime7.png", optimize=True)

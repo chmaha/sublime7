@@ -45,21 +45,10 @@ struct Bank
     int numSets;
     const char* const* setNames;
     const int* catSet;
-    bool ready, captures, vapor, canBuildPack;
+    bool ready, canBuildPack;
 };
 
-struct SetupState
-{
-    enum { kIdle, kChecking, kUnpacking, kDone, kFailed };
-    int phase = kIdle;
-    int done = 0, total = 0;
-    std::string message;
-    std::string found;
-    bool installed = false;
-    std::string folder;
-};
-
-namespace SetupAction { enum { kOpenPage, kChooseArchive, kChooseFolder, kInstallFound, kCancel, kOpenKnowledgeBase, kOpenWebsite, kOpenSource, kBuildPack, kStopPack, kWelcomed }; }
+namespace SetupAction { enum { kChooseData, kOpenReleases, kOpenWebsite, kOpenSource, kBuildPack, kStopPack }; }
 
 struct PackState
 {
@@ -104,7 +93,7 @@ public:
     virtual bool option (int) const { return false; }
     virtual void setOption (int, bool) {}
     virtual std::string statusText() const { return {}; }
-    virtual SetupState setupState() const { return {}; }
+    virtual std::string setupProblem() const { return {}; }
     virtual void setupAction (int) {}
     virtual PackState packState() const { return {}; }
     virtual void presetAction (bool) {}

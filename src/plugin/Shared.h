@@ -8,7 +8,6 @@
 #include <mutex>
 #include "Parameters.h"
 #include "sublime/Library.h"
-#include "CapturesInstaller.h"
 #include "sublime/PackBuilder.h"
 
 namespace sublime
@@ -19,18 +18,10 @@ public:
     Shared();
 
     static juce::Array<juce::File> dataLocations();
-    static juce::File findCaptures (const juce::File& saved);
-
+    static juce::File userFolder();
     static juce::File findVapor (const juce::File& saved, const char* fileName, const char* variable);
 
-    enum class Source { None, Captures, Vapor };
-
-    juce::File getCapturesFolder() const { return hasCaptures() ? captures.getCapturesFolder() : juce::File(); }
-    bool hasCaptures() const { return capturesReady.load (std::memory_order_acquire); }
-    bool hasVapor() const { return vaporFound.load (std::memory_order_acquire); }
-    bool hasPrograms() const { return getSource() != Source::None; }
-    Source getSource() const { return source.load (std::memory_order_acquire); }
-    juce::String setSource (Source wanted);
+    bool hasPrograms() const { return ready.load (std::memory_order_acquire); }
     juce::String addVapor (const juce::File& file);
     juce::String getVaporError() const;
     const std::shared_ptr<VaporBank>& getVaporBank() const { return vaporBank; }
@@ -39,15 +30,8 @@ public:
     static juce::File packTarget();
     bool canCarryOnPack() const;
     void setPlaying() { if (packBuilder.isBusy()) packBuilder.setPlaying(); }
-    bool addCaptures (const juce::File& folder);
-    CapturesInstaller& getInstaller() { return installer; }
-    const CaptureLevels* levelsFor (const Program& program) const;
-    int numLevelPrograms() const;
-    const Library& getLibrary() const 
-    {
-        const auto s = getSource();
-        return s == Source::Captures ? captures : s == Source::Vapor ? vapor : none;
-    }
+    const FactorySettings* levelsFor (const Program& program) const;
+    const Library& getLibrary() const { return hasPrograms() ? vapor : none; }
     juce::String getDefaultProgramId() const;
 
     concert7::GroupMask getKeptGroups() const;
@@ -63,22 +47,19 @@ public:
     // Mix at 100 % wet for new instances and on program changes that reset Mix
     bool isWetByDefault() const { return wetByDefault.load (std::memory_order_relaxed); }
     void setWetByDefault (bool on);
-    bool wantsWelcome() const { return getSource() == Source::Vapor && ! hasCaptures() && ! welcomed.load (std::memory_order_acquire); }
-    void setWelcomed();
 
 private:
     bool loadVapor();
+    void remember (const juce::String& key, const juce::File& file);
 
-    Library none, captures, vapor;
+    Library none, vapor;
     juce::File vaporFile, packFile;
     std::shared_ptr<VaporBank> vaporBank;
     std::atomic<bool> newDataWaiting { false };
     juce::String vaporError;
-    std::atomic<Source> source { Source::None };
-    std::atomic<bool> capturesReady { false }, vaporFound { false }, lightTheme { false }, wetByDefault { false }, welcomed { false };
+    std::atomic<bool> ready { false }, lightTheme { false }, wetByDefault { false };
     std::atomic<int> colour { 0 };
     bool levelsOn = true;
-    CapturesInstaller installer;
     PackBuilder packBuilder;
     std::unique_ptr<juce::PropertiesFile> settings;
     mutable std::mutex lock;

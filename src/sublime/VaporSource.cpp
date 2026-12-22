@@ -11,7 +11,7 @@ namespace sublime
 {
 namespace
 {
-constexpr double kCaptureRate = 96000.0, kHighestRate = 48000.0;
+constexpr double kLevelRate = 96000.0, kHighestRate = 48000.0;
 constexpr int64 kLargestFile = 256 << 20;
 }
 
@@ -94,6 +94,7 @@ double VaporBank::programSeconds (int index) const
 
 std::array<float, 3> VaporBank::levelsOf (int index) const
 {
+    if (! canGenerate()) return getPack()->levelsOf (index);
     const auto& p = generator.program (index);
     return { p.earlyDb, p.lateDb, p.masterDb };
 }
@@ -156,7 +157,7 @@ bool VaporBank::renderForPack (int index, int take, int rate, const StopCheck& s
     return true;
 }
 
-bool VaporBank::render (int index, int take, double hostRate, const CaptureLevels* levels, const StopCheck& stop,
+bool VaporBank::render (int index, int take, double hostRate, const FactorySettings* levels, const StopCheck& stop,
                         Channels& head, Channels& tail, double& rate, String& error)
 {
     float unit = 0.0f;
@@ -182,7 +183,7 @@ bool VaporBank::render (int index, int take, double hostRate, const CaptureLevel
         head = std::move (made.head.path);
         tail = std::move (made.tail.path);
         rate = std::min (hostRate, kHighestRate);
-        unit = (float) (kCaptureRate / rate);
+        unit = (float) (kLevelRate / rate);
     }
     const auto longest = (size_t) (concert7::kMaxIRSeconds * rate);
     auto finish = [&] (Channels& part, float gain) {
@@ -199,7 +200,7 @@ bool VaporBank::render (int index, int take, double hostRate, const CaptureLevel
 
 // ---- the other takes, in the background
 
-void VaporTakes::start (std::shared_ptr<VaporBank> bank, int index, std::shared_ptr<const concert7::SourceIR> source, const CaptureLevels* levels)
+void VaporTakes::start (std::shared_ptr<VaporBank> bank, int index, std::shared_ptr<const concert7::SourceIR> source, const FactorySettings* levels)
 {
     cancel();
     static constexpr int count = vapor::kTakes - 1;

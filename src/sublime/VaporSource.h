@@ -17,7 +17,7 @@
 
 namespace sublime
 {
-struct CaptureLevels;
+struct FactorySettings;
 using StopCheck = std::function<bool()>;
 
 class VaporBank
@@ -35,7 +35,7 @@ public:
     double programSeconds (int index) const;
     std::array<float, 3> levelsOf (int index) const;
 
-    bool render (int index, int take, double hostRate, const CaptureLevels* levels, const StopCheck& stop,
+    bool render (int index, int take, double hostRate, const FactorySettings* levels, const StopCheck& stop,
                  Channels& head, Channels& tail, double& rate, juce::String& error);
     bool renderForPack (int index, int take, int rate, const StopCheck& stop, Channels& head, Channels& tail);
     void setPlaying() { playedAt = juce::Time::getMillisecondCounter(); }
@@ -63,7 +63,7 @@ class VaporTakes
 public:
     ~VaporTakes() { cancel(); }
 
-    void start (std::shared_ptr<VaporBank> bank, int index, std::shared_ptr<const concert7::SourceIR> first, const CaptureLevels* levels);
+    void start (std::shared_ptr<VaporBank> bank, int index, std::shared_ptr<const concert7::SourceIR> first, const FactorySettings* levels);
     void cancel();
     bool isFor (const concert7::SourceIR* source) const { return source != nullptr && first.get() == source; }
     bool finished() const { return first != nullptr && remaining.load (std::memory_order_acquire) == 0; }

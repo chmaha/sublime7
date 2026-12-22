@@ -74,4 +74,4 @@ echo "  VST3    $vst3_dir/Sublime7.vst3"
 echo "  CLAP    $clap_dir/Sublime7.clap"
 echo "  manual  $data_dir/Sublime7 Manual.pdf"
 echo
-echo "Open Sublime7 in your host. It plays the Vapor7 programs at once; the gear menu helps you add the free LiquidSonics captures."
+echo "Open Sublime7 in your host. It is ready to play."

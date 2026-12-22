@@ -2,7 +2,6 @@
 // Copyright (C) 2026 chmaha, GPL-3.0-or-later
 
 #include "Shared.h"
-#include "sublime/BuiltinLevels.h"
 #include "gui/AmbienceGui.hpp"
 
 using namespace juce;
@@ -57,36 +56,18 @@ Array<File> Shared::dataLocations()
     return c;
 }
 
-File Shared::findCaptures (const File& saved)
+File Shared::userFolder()
 {
-    const auto env = SystemStats::getEnvironmentVariable ("SUBLIME7_LS", {});
-    if (env.equalsIgnoreCase ("off")) return {};
-    if (env.isNotEmpty()) return Library::looksLikeCaptures (File (env)) ? File (env) : File();
-    if (Library::looksLikeCaptures (saved)) return saved;
-
-    Array<File> bases;
-    for (const auto& c : dataLocations())
-        if (c.isDirectory()) bases.addIfNotAlreadyThere (c);
-    for (auto kind : { File::userHomeDirectory, File::userMusicDirectory, File::userDocumentsDirectory })
-    {
-        auto f = File::getSpecialLocation (kind);
-        if (kind == File::userHomeDirectory) f = f.getChildFile ("Downloads");
-        if (f.isDirectory()) bases.addIfNotAlreadyThere (f);
-    }
-    auto named = [] (const File& f) {
-        const auto n = f.getFileName();
-        return n.containsIgnoreCase ("Bricasti") || n.containsIgnoreCase ("LiquidSonics") || n.containsIgnoreCase ("Fusion-IR");
-    };
-    for (const auto& base : bases)
-        for (const auto& e : RangedDirectoryIterator (base, false, "*", File::findDirectories))
-        {
-            const auto f = e.getFile();
-            if (! named (f)) continue;
-            if (Library::looksLikeCaptures (f)) return f;
-            for (const auto& inner : RangedDirectoryIterator (f, false, "*", File::findDirectories))
-                if (Library::looksLikeCaptures (inner.getFile())) return inner.getFile();
-        }
-    return {};
+   #if JUCE_WINDOWS
+    const auto local = SystemStats::getEnvironmentVariable ("LOCALAPPDATA", {});
+    const auto base = local.isNotEmpty() ? File (local) : File::getSpecialLocation (File::userApplicationDataDirectory);
+   #elif JUCE_MAC
+    const auto base = File ("~/Library/Application Support");
+   #else
+    const auto xdg = SystemStats::getEnvironmentVariable ("XDG_DATA_HOME", {});
+    const auto base = xdg.isNotEmpty() ? File (xdg) : File ("~/.local/share");
+   #endif
+    return base.getChildFile (kFolderName);
 }
 
 File Shared::findVapor (const File& saved, const char* fileName, const char* variable)
@@ -109,24 +90,9 @@ Shared::Shared()
     lightTheme = settings->getBoolValue ("lightTheme", false);
     colour = jlimit (0, ambience::AmbienceGui::kNumAccents, settings->getIntValue ("colour", 0));
     wetByDefault = settings->getBoolValue ("wetByDefault", false);
-    welcomed = settings->getBoolValue ("welcomed", false);
-    const auto folder = findCaptures (File (settings->getValue ("capturesFolder")));
-    if (folder != File())
-    {
-        captures.useCaptures (folder);
-        capturesReady = captures.usesCaptures();
-        if (capturesReady && SystemStats::getEnvironmentVariable ("SUBLIME7_LS", {}).isEmpty())
-        {
-            settings->setValue ("capturesFolder", folder.getFullPathName());
-            settings->saveIfNeeded();
-        }
-    }
     vaporFile = findVapor (File (settings->getValue ("vaporFile")), "Vapor7.irdata", "SUBLIME7_VAPOR");
     packFile = findVapor (File (settings->getValue ("packFile")), "Vapor7.irpack", "SUBLIME7_PACK");
-    vaporFound = vaporFile != File() || packFile != File();
-    const bool preferVapor = settings->getValue ("source") == "vapor";
-    if (vaporFound && (preferVapor || ! capturesReady) && loadVapor()) source = Source::Vapor;
-    else if (capturesReady) source = Source::Captures;
+    ready = loadVapor();
 }
 
 bool Shared::loadVapor()
@@ -140,9 +106,7 @@ bool Shared::loadVapor()
             String problem;
             if (other == packFile || ! other.existsAsFile() || ! bank->usePack (VaporPack::open (other, problem))) continue;
             packFile = other;
-            std::lock_guard<std::mutex> lk (lock);
-            settings->setValue ("packFile", other.getFullPathName());
-            settings->saveIfNeeded();
+            remember ("packFile", other);
             break;
         }
     if (bank != nullptr)
@@ -150,31 +114,24 @@ bool Shared::loadVapor()
         vapor.useVapor (bank);
         vaporBank = bank;
     }
-    else vaporFound = false;
+    else if (error.isEmpty()) error = "The Vapor7 data file, Vapor7.irdata, was not found.";
     std::lock_guard<std::mutex> lk (lock);
     vaporError = error;
     return bank != nullptr;
+}
+
+void Shared::remember (const String& key, const File& file)
+{
+    std::lock_guard<std::mutex> lk (lock);
+    vaporError.clear();
+    settings->setValue (key, file.getFullPathName());
+    settings->saveIfNeeded();
 }
 
 String Shared::getVaporError() const
 {
     std::lock_guard<std::mutex> lk (lock);
     return vaporError;
-}
-
-String Shared::setSource (Source wanted)
-{
-    if (wanted == Source::Captures && ! hasCaptures()) return "The LiquidSonics captures have not been added.";
-    if (wanted == Source::Vapor)
-    {
-        if (! hasVapor()) return "The Vapor7 data file was not found.";
-        if (! loadVapor()) return getVaporError();
-    }
-    source.store (wanted, std::memory_order_release);
-    std::lock_guard<std::mutex> lk (lock);
-    settings->setValue ("source", wanted == Source::Vapor ? "vapor" : "captures");
-    settings->saveIfNeeded();
-    return {};
 }
 
 String Shared::addVapor (const File& file)
@@ -184,30 +141,24 @@ String Shared::addVapor (const File& file)
     String error;
     const auto bank = VaporBank::open (isPack ? File() : file, isPack ? file : File(), error);
     if (bank == nullptr) return error;
-    auto remember = [&] {
-        std::lock_guard<std::mutex> lk (lock);
-        vaporError.clear();
-        settings->setValue (key, file.getFullPathName());
-        settings->saveIfNeeded();
-    };
-    if (vapor.getPrograms().empty())
+    if (! hasPrograms())
     {
         vapor.useVapor (bank);
         vaporBank = bank;
         (isPack ? packFile : vaporFile) = file;
-        vaporFound = true;
-        remember();
-        return setSource (Source::Vapor);
+        remember (key, file);
+        ready.store (true, std::memory_order_release);
+        return {};
     }
-    if (file == (isPack ? packFile : vaporFile)) return setSource (Source::Vapor);
+    if (file == (isPack ? packFile : vaporFile)) return {};
     if (isPack && vaporBank->canGenerate())
     {
         if (! vaporBank->usePack (bank->getPack())) return file.getFileName() + " was made from another version of the Vapor7 data.";
         packFile = file;
-        remember();
-        return setSource (Source::Vapor);
+        remember (key, file);
+        return {};
     }
-    remember();
+    remember (key, file);
     if (! isPack) newDataWaiting = true;
     return file.getFileName() + " will be used the next time the host starts.";
 }
@@ -215,13 +166,13 @@ String Shared::addVapor (const File& file)
 File Shared::packTarget()
 {
     const auto env = SystemStats::getEnvironmentVariable ("SUBLIME7_PACK_TARGET", {});
-    return env.isNotEmpty() ? File (env) : CapturesInstaller::installFolder().getChildFile ("Vapor7.irpack");
+    return env.isNotEmpty() ? File (env) : userFolder().getChildFile ("Vapor7.irpack");
 }
 
 String Shared::buildPack()
 {
     if (newDataWaiting) return "Restart the host first: the new Vapor7 data is used from then on.";
-    if (! loadVapor()) return getVaporError();
+    if (! hasPrograms()) return getVaporError();
     if (! vaporBank->canGenerate()) return "The Vapor7 data file is needed to build the IR pack.";
     packBuilder.start (vaporBank, packTarget());
     return {};
@@ -233,36 +184,9 @@ bool Shared::canCarryOnPack() const
            && PackWriter::canCarryOn (packTarget(), vaporBank->packHeader (vaporBank->programNames().size()));
 }
 
-bool Shared::addCaptures (const File& folder)
+const FactorySettings* Shared::levelsFor (const Program& program) const
 {
-    if (hasCaptures()) return true;
-    Library found;
-    found.useCaptures (folder);
-    if (! found.usesCaptures()) return false;
-    captures = std::move (found);
-    capturesReady.store (true, std::memory_order_release);
-    std::lock_guard<std::mutex> lk (lock);
-    source.store (Source::Captures, std::memory_order_release);
-    settings->setValue ("source", "captures");
-    settings->setValue ("capturesFolder", folder.getFullPathName());
-    settings->saveIfNeeded();
-    return true;
-}
-
-const CaptureLevels* Shared::levelsFor (const Program& program) const
-{
-    if (! levelsOn) return nullptr;
-    const auto& table = builtinLevels();
-    const auto it = table.find (levelKey (program));
-    return it == table.end() ? nullptr : &it->second;
-}
-
-int Shared::numLevelPrograms() const
-{
-    int n = 0;
-    for (const auto& p : getLibrary().getPrograms())
-        if (levelsFor (p) != nullptr) ++n;
-    return n;
+    return levelsOn ? &program.factory : nullptr;
 }
 
 String Shared::getDefaultProgramId() const
@@ -315,14 +239,6 @@ void Shared::setStartProgramId (const String& id)
     std::lock_guard<std::mutex> lk (lock);
     if (id.isEmpty()) settings->removeValue ("startProgramLS");
     else settings->setValue ("startProgramLS", id);
-    settings->saveIfNeeded();
-}
-
-void Shared::setWelcomed()
-{
-    const std::lock_guard<std::mutex> guard (lock);
-    welcomed.store (true, std::memory_order_release);
-    settings->setValue ("welcomed", true);
     settings->saveIfNeeded();
 }
 

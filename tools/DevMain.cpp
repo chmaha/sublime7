@@ -13,7 +13,7 @@
 #include "sublime/Library.h"
 #include "Processor.h"
 #include "Editor.h"
-#include "sublime/BuiltinLevels.h"
+#include <map>
 #include <random>
 #if defined (__GLIBC__)
  #include <malloc.h>
@@ -145,7 +145,7 @@ int cmdPlugin (double rate, int block)
     sublime::SublimeProcessor proc;
     proc.setPlayConfigDetails (2, 2, rate, block);
     proc.prepareToPlay (rate, block);
-    std::cout << "IR source: " << proc.getShared().getCapturesFolder().getFullPathName() << ", "
+    std::cout << "IR source: " << (proc.getShared().hasPrograms() ? String ("Vapor7") : proc.getShared().getVaporError()) << ", "
               << proc.library().getPrograms().size() << " programs, host programs " << proc.getNumPrograms() << std::endl;
     settle (proc, block, rate);
     const auto st = proc.getStatus();
@@ -356,8 +356,8 @@ int cmdPlugin (double rate, int block)
     }
 
     {
-        // the factory delay: shown on a program that has it, in the capture already, so the factory setting and
-        // a lower level play the capture; a higher level adds to it
+        // the factory delay: shown on a program that has it, in the response already, so the factory setting and
+        // a lower level play the response; a higher level adds to it
         for (auto* prm : proc.getParameters()) prm->setValueNotifyingHost (prm->getDefaultValue());
         proc.selectPreset ("LS/Chambers1/19 Stone Chamber", true);
         settle (proc, block, rate);
@@ -377,8 +377,8 @@ int cmdPlugin (double rate, int block)
         std::cout << "Stone Chamber factory delay " << String (level, 1) << " dB / " << String (time, 0) << " ms; off vs factory "
                   << String (dOff, 1) << " dB, -6 dB vs factory " << String (dLouder, 1) << " dB" << std::endl;
         if (std::abs (level + 10.0f) > 0.05f || std::abs (time - 236.0f) > 0.5f) fail ("the factory delay is not shown");
-        if (dOff > -90.0) fail ("a delay below the factory level changed the capture");
-        if (dLouder < -40.0) fail ("a delay above the factory level did not add to the capture");
+        if (dOff > -90.0) fail ("a delay below the factory level changed the response");
+        if (dLouder < -40.0) fail ("a delay above the factory level did not add to the response");
         proc.selectPreset (kLargeHall, true);
         settle (proc, block, rate);
         if (shown (ParamID::delayLevel) > concert7::kDelayOffDb + 0.01f) fail ("a program without a delay kept one");
@@ -571,20 +571,8 @@ int cmdLevels (const File& outDir, double rate, int block)
     proc.setPlayConfigDetails (2, 2, rate, block);
     proc.prepareToPlay (rate, block);
     auto& shared = proc.getShared();
-    if (! shared.hasCaptures()) { std::cout << "FAIL no LiquidSonics captures found" << std::endl; return 1; }
+    if (! shared.hasPrograms()) { std::cout << "FAIL " << shared.getVaporError() << std::endl; return 1; }
     const auto& lib = proc.library();
-    const auto& table = sublime::builtinLevels();
-    int matched = 0;
-    for (const auto& [key, lv] : table)
-    {
-        bool found = false;
-        for (const auto& p : lib.getPrograms()) found = found || sublime::levelKey (p) == key;
-        if (found) ++matched;
-        else std::cout << "  no program for " << key << std::endl;
-    }
-    std::cout << table.size() << " built-in entries, " << matched << " match a program; " << shared.numLevelPrograms() << " of "
-              << lib.getPrograms().size() << " programs have levels" << std::endl;
-    if (matched != 221 || shared.numLevelPrograms() != 221) fail ("the built-in levels do not cover all 221 programs");
 
     for (const char* id : { "LS/Halls1/01 Large Hall", "LS/Rooms1/27 Small Room", "LS/Nonlin/01 Nonlin A", "LS/Halls1/21 Vienna Hall" })
     {
@@ -612,7 +600,7 @@ int cmdLevels (const File& outDir, double rate, int block)
     const double plain = sourceC80 (*sublime::loadProgram (*p, rate, err, false));
     const double played = builtC80 (proc);
     std::cout << probe << " as played: C80 " << String (played, 1) << " dB (without the levels " << String (plain, 1) << " dB)" << std::endl;
-    if (! (played < plain - 3.0)) fail ("the plugin does not play the built-in levels");
+    if (! (played < plain - 3.0)) fail ("the plugin does not play the levels of the data file");
 
     std::unique_ptr<sublime::SublimeEditor> ed (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
     auto& gui = ed->getGui();
@@ -634,28 +622,12 @@ int cmdLevels (const File& outDir, double rate, int block)
         PNGImageFormat().writeImageToStream (img, os);
         std::cout << "wrote " << file.getFullPathName() << std::endl;
     };
-    auto press = [&] (double x, double y, bool right) {
-        ambience::GuiInput in;
-        in.mouseX = x; in.mouseY = y; in.now = clock;
-        gui.update (in);
-        clock += 0.05; in.now = clock;
-        if (right) in.right = true; else in.left = true;
-        gui.update (in);
-        in.left = in.right = false; clock += 0.05; in.now = clock;
-        gui.update (in);
-        clock += 1.0;
-        ed->tick();
-    };
     shot ("main");
-    gui.openSetup();
-    shot ("setup-installed");
-    press (814, 414, false);
-    if (gui.setupShown()) fail ("close did not close the panel");
     std::cout << (failures == 0 ? "levels checks passed" : "levels checks failed") << std::endl;
     return failures;
 }
 
-int cmdStart (const File& captures, const File& outDir, double rate, int block, float shotScale)
+int cmdStart (const File& data, const File& outDir, double rate, int block, float shotScale)
 {
     MessageManager::getInstance();
     int failures = 0;
@@ -663,7 +635,7 @@ int cmdStart (const File& captures, const File& outDir, double rate, int block, 
     auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
     sublime::SublimeProcessor proc, second, session;
     auto& shared = proc.getShared();
-    if (shared.hasCaptures()) { std::cout << "FAIL captures found: run with SUBLIME7_LS=off" << std::endl; return 1; }
+    if (shared.hasPrograms()) { std::cout << "FAIL programs found: run with SUBLIME7_VAPOR=off SUBLIME7_PACK=off" << std::endl; return 1; }
     for (auto* p : { &proc, &second, &session })
     {
         p->setPlayConfigDetails (2, 2, rate, block);
@@ -697,9 +669,9 @@ int cmdStart (const File& captures, const File& outDir, double rate, int block, 
         return finite;
     };
     float dry = 0.0f, after = 0.0f;
-    if (! passes (proc, dry, after)) fail ("output not finite without captures");
-    std::cout << "no captures: \"" << proc.getStatus().message << "\", impulse passes at " << dry << ", reverb " << after << std::endl;
-    if (std::abs (dry - 1.0f) > 0.01f || after > 1e-6f) fail ("without captures the dry signal should pass alone");
+    if (! passes (proc, dry, after)) fail ("output not finite without programs");
+    std::cout << "no programs: \"" << proc.getStatus().message << "\", impulse passes at " << dry << ", reverb " << after << std::endl;
+    if (std::abs (dry - 1.0f) > 0.01f || after > 1e-6f) fail ("without programs the dry signal should pass alone");
 
     std::unique_ptr<sublime::SublimeEditor> ed (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
     auto& gui = ed->getGui();
@@ -729,21 +701,22 @@ int cmdStart (const File& captures, const File& outDir, double rate, int block, 
     if (! gui.setupShown()) fail ("start screen");
     shot ("start");
     {
-        click (814, 364);
+        click (814, 284);
         if (gui.setupShown()) fail ("LATER did not close the start screen");
         shot ("later");
         click (805, 30);
         click (600, 30);
         if (! gui.setupShown()) fail ("the program display did not open the start screen");
-        click (814, 364);
+        click (814, 284);
         click (953, 28);
         if (! gui.setupShown()) fail ("the header button did not open the start screen");
     }
-    if (session.getPresetId() != "LS/Plates1/06 Vocal Plate") fail ("a session lost its program without captures");
+    if (session.getPresetId() != "LS/Plates1/06 Vocal Plate") fail ("a session lost its program without the data");
 
-    if (captures != File())
+    if (data != File())
     {
-        ed->addFromFile (captures);
+        ed->addFromFile (data);
+        if (! shared.hasPrograms() || gui.setupShown()) fail ("the data file was not added");
         for (int i = 0; i < 40; ++i) { wait (50); ed->tick(); }
         for (auto* p : { &proc, &second, &session }) p->waitUntilIdle (20000);
         shot ("added");
@@ -753,138 +726,16 @@ int cmdStart (const File& captures, const File& outDir, double rate, int block, 
             passes (*p, d, a);
             std::cout << "after adding: " << p->getPresetId() << ", " << p->getNumPrograms() << " programs, decay "
                       << p->getAPVTS().getParameter (ParamID::decay)->getCurrentValueAsText() << ", reverb " << a << std::endl;
-            if (a < 1e-5f) fail ("an open instance stayed silent after the captures were added");
+            if (a < 1e-5f) fail ("an open instance stayed silent after the data file was added");
         }
         if (proc.getPresetId() != "LS/Halls1/16 Amsterdam Hall" || second.getPresetId() != proc.getPresetId()) fail ("default program after adding");
         if (std::abs (proc.getAPVTS().getRawParameterValue (ParamID::decay)->load() - 2.3f) > 0.05f) fail ("factory settings after adding");
         if (session.getPresetId() != "LS/Plates1/06 Vocal Plate" || std::abs (session.getAPVTS().getRawParameterValue (ParamID::decay)->load() - 5.0f) > 0.01f)
-            fail ("a session changed when the captures were added");
-        click (814, 364);
-        shot ("ready");
+            fail ("a session changed when the data file was added");
+        if (sublime::Shared().getLibrary().getPrograms().size() != 221 && SystemStats::getEnvironmentVariable ("SUBLIME7_VAPOR", {}).isEmpty()) fail ("the data file was not remembered");
     }
     std::cout << (failures == 0 ? "start checks passed" : "start checks failed") << std::endl;
     return failures == 0 ? 0 : 1;
-}
-
-int cmdImport (const File& outDir, const File& archive, double rate, int block)
-{
-    MessageManager::getInstance();
-    int failures = 0;
-    auto fail = [&] (const String& m) { ++failures; std::cout << "FAIL " << m << std::endl; };
-    sublime::SublimeProcessor proc;
-    proc.setPlayConfigDetails (2, 2, rate, block);
-    proc.prepareToPlay (rate, block);
-    settle (proc, block, rate);
-    auto& shared = proc.getShared();
-    std::cout << "install folder " << sublime::CapturesInstaller::installFolder().getFullPathName() << std::endl;
-    if (shared.hasCaptures()) { std::cout << "FAIL captures already found: run with SUBLIME7_LS pointing nowhere" << std::endl; return 1; }
-    std::cout << "found archive " << sublime::CapturesInstaller::findArchive().getFullPathName() << std::endl;
-
-    std::unique_ptr<sublime::SublimeEditor> ed (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
-    auto& gui = ed->getGui();
-    outDir.createDirectory();
-    double clock = 100.0;
-    auto feed = [&] (int blocks) {
-        AudioBuffer<float> b (2, block);
-        MidiBuffer m;
-        for (int i = 0; i < blocks; ++i) { b.clear(); proc.processBlock (b, m); }
-    };
-    auto pump = [&] {
-        ambience::GuiInput in;
-        in.mouseX = 5; in.mouseY = 5; in.now = clock;
-        clock += 0.05;
-        gui.update (in);
-        ed->tick();
-    };
-    auto shot = [&] (const String& name) {
-        pump();
-        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
-        auto file = outDir.getChildFile (name + ".png");
-        file.deleteFile();
-        FileOutputStream os (file);
-        PNGImageFormat().writeImageToStream (img, os);
-        std::cout << "wrote " << file.getFullPathName() << std::endl;
-    };
-    auto click = [&] (double x, double y) {
-        ambience::GuiInput in;
-        in.mouseX = x; in.mouseY = y; in.now = clock;
-        gui.update (in);
-        in.left = true; clock += 0.05; in.now = clock;
-        gui.update (in);
-        in.left = false; clock += 0.05; in.now = clock;
-        gui.update (in);
-        clock += 1.0;
-        ed->tick();
-    };
-    auto& inst = shared.getInstaller();
-    auto waitFor = [&] (std::function<bool()> cond, double seconds) {
-        const auto t0 = Time::getMillisecondCounterHiRes();
-        while (! cond() && Time::getMillisecondCounterHiRes() - t0 < seconds * 1000.0) { MessageManager::getInstance()->runDispatchLoopUntil (50); pump(); feed (2); }
-        return cond();
-    };
-
-    if (! gui.setupShown()) fail ("no start screen without captures");
-    shot ("start");
-    click (814, 364);
-    if (gui.setupShown()) fail ("the start screen did not close");
-    shot ("pill-offer");
-    click (953, 28);
-    if (! gui.setupShown()) fail ("the pill did not open the start screen");
-
-    const auto junk = outDir.getChildFile ("junk.zip");
-    {
-        ZipFile::Builder zb;
-        const auto note = outDir.getChildFile ("note.txt");
-        note.replaceWithText ("not captures");
-        zb.addFile (note, 9, "note.txt");
-        junk.deleteFile();
-        FileOutputStream os (junk);
-        zb.writeToStream (os, nullptr);
-    }
-    ed->addFromFile (junk);
-    waitFor ([&] { return ! inst.isBusy(); }, 30);
-    std::cout << "junk archive: " << inst.getMessage() << std::endl;
-    if (inst.getPhase() != sublime::CapturesInstaller::Phase::Failed) fail ("a junk archive was not refused");
-    shot ("setup-junk");
-
-    ed->addFromFile (outDir);
-    std::cout << "wrong folder: " << ed->setupState().message << std::endl;
-    if (ed->setupState().phase != ambience::SetupState::kFailed) fail ("a wrong folder was not refused");
-
-    if (! archive.existsAsFile()) { std::cout << "no archive to add: " << archive.getFullPathName() << std::endl; return failures; }
-    ed->addFromFile (archive);
-    const auto t0 = Time::getMillisecondCounterHiRes();
-    waitFor ([&] { return inst.getDone() >= 300; }, 300);
-    std::cout << "unpacking: " << inst.getDone() << " of " << inst.getTotal() << " after " << (Time::getMillisecondCounterHiRes() - t0) / 1000.0 << " s" << std::endl;
-    shot ("setup-unpacking");
-    click (5, 5);
-    shot ("pill-unpacking");
-    click (953, 28);
-    click (709, 364);
-    waitFor ([&] { return ! inst.isBusy(); }, 60);
-    std::cout << "after cancel: " << inst.getMessage() << ", temp left: " << (int) sublime::CapturesInstaller::installFolder().getChildFile (".ls-unpacking").exists() << std::endl;
-    if (inst.getMessage() != "Cancelled.") fail ("cancel did not stop the unpacking");
-    if (sublime::CapturesInstaller::installFolder().getChildFile (".ls-unpacking").exists()) fail ("cancel left the partial files");
-    shot ("setup-cancelled");
-
-    ed->addFromFile (archive);
-    const auto t1 = Time::getMillisecondCounterHiRes();
-    if (! waitFor ([&] { return ! inst.isBusy(); }, 900)) fail ("unpacking did not finish");
-    std::cout << "unpacked in " << (Time::getMillisecondCounterHiRes() - t1) / 1000.0 << " s: " << inst.getMessage() << " -> " << inst.getResult().getFullPathName() << std::endl;
-    waitFor ([&] { return shared.hasCaptures() && proc.library().find (proc.getPresetId()) != nullptr; }, 5);
-    settle (proc, block, rate);
-    pump();
-    std::cout << "captures " << (int) shared.hasCaptures() << ", " << proc.getNumPrograms() << " programs, " << proc.getPresetId() << std::endl;
-    if (! shared.hasCaptures() || proc.getNumPrograms() != 221) fail ("the captures were not added");
-    shot ("setup-done");
-    click (814, 364);
-    if (gui.setupShown()) fail ("close did not close the setup");
-    shot ("after-import");
-
-    sublime::SublimeProcessor other;
-    std::cout << "a new instance: " << other.getNumPrograms() << " programs" << std::endl;
-    std::cout << (failures == 0 ? "import checks passed" : "import checks failed") << std::endl;
-    return failures;
 }
 
 int cmdGui (const File& outDir, double rate, int block, float shotScale, bool light, int colour)
@@ -1114,7 +965,7 @@ int cmdGui (const File& outDir, double rate, int block, float shotScale, bool li
         if (std::abs (value (ParamID::late) + 10.0f) > 0.2f || std::abs (value (ParamID::early)) > 0.01f) fail ("early/late slider mapping");  // 20 dB range
         click (sx0 + 0.5 * (sx1 - sx0), 322, 2);
         {
-            // a double-click returns to the program's factory balance (LS captures), else to 0 / 0; the slider shows
+            // a double-click returns to the program's factory balance, else to 0 / 0; the slider shows
             // only the balance, so compare the difference (each side below 0 dB is the cut)
             const float fe = proc.factoryValue (ParamID::early), fl = proc.factoryValue (ParamID::late);
             const float wantBalance = std::isnan (fe) || std::isnan (fl) ? 0.0f : std::min (0.0f, fl) - std::min (0.0f, fe);
@@ -1976,23 +1827,22 @@ int cmdWeave()
     return failures == 0 ? 0 : 1;
 }
 
-int cmdCaptures (const File& root, const StringArray& ids)
+std::shared_ptr<sublime::VaporBank> openVapor (Library& lib)
+{
+    String error;
+    const auto bank = sublime::VaporBank::open (sublime::Shared::findVapor ({}, "Vapor7.irdata", "SUBLIME7_VAPOR"), {}, error);
+    if (bank != nullptr) lib.useVapor (bank);
+    else std::cout << "FAIL " << (error.isNotEmpty() ? error : String ("Vapor7.irdata was not found")) << std::endl;
+    return bank;
+}
+
+int cmdTakes (const StringArray& ids)
 {
     using namespace weavecheck;
     const double sr = 48000.0;
     const int block = 256;
-    const auto folder = root != File() ? root : sublime::Shared::findCaptures ({});
     Library lib;
-    lib.useCaptures (folder);
-    if (! lib.usesCaptures()) { std::cout << "no LiquidSonics captures found" << std::endl; return 1; }
-    std::cout << folder.getFullPathName() << ": " << lib.getPrograms().size() << " programs" << std::endl;
-    for (const auto& c : lib.getCategories())
-    {
-        int n = 0, takes = 0;
-        for (const auto& p : lib.getPrograms())
-            if (p.category == c) { ++n; takes += (int) p.captures.heads.size(); }
-        std::cout << "  " << c << " " << n << " (" << takes << " captures)" << std::endl;
-    }
+    if (openVapor (lib) == nullptr) return 1;
 
     int failures = 0;
     for (const auto& id : ids)
@@ -2005,20 +1855,8 @@ int cmdCaptures (const File& root, const StringArray& ids)
             auto src = sublime::loadProgram (*p, sr, err);
             const double load = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
             if (src == nullptr) { std::cout << err << std::endl; ++failures; continue; }
-            {
-                String e2;
-                auto t1 = std::chrono::steady_clock::now();
-                sublime::loadProgram (*p, sr, e2, false);
-                std::cout << "  capture 1 only: load " << String (std::chrono::duration<double> (std::chrono::steady_clock::now() - t1).count(), 3) << " s" << std::endl;
-                std::array<std::vector<float>, 4> raw;
-                double fileRate = 0.0;
-                t1 = std::chrono::steady_clock::now();
-                sublime::readProgramFile (p->captures.heads[0], raw, fileRate, e2);
-                sublime::readProgramFile (p->captures.tails[0], raw, fileRate, e2);
-                std::cout << "    of which decoding the two files " << String (std::chrono::duration<double> (std::chrono::steady_clock::now() - t1).count(), 3) << " s" << std::endl;
-            }
             std::cout << id << ": " << 1 + src->lateTakes.size()
-                      << " captures, " << String (src->length() / sr, 2) << " s, RT " << String (src->nativeRT, 2) << " s, load "
+                      << " takes, " << String (src->length() / sr, 2) << " s, RT " << String (src->nativeRT, 2) << " s, load "
                       << String (load, 2) << " s" << std::endl;
 
             std::vector<std::array<std::vector<float>, 4>> takes;
@@ -2064,8 +1902,8 @@ int cmdCaptures (const File& root, const StringArray& ids)
                 }
                 std::cout << "  " << (split ? "early and late apart" : "one response") << ": " << ir->chStrands.size() << " + "
                           << ir->lateStrands.size() << " strands, longest " << String (longest / sr, 2) << " s, build "
-                          << String (build, 2) << " s; mean + strand k = capture k, max error " << String (worst, 9) << std::endl;
-                if (worst > 1e-4) { ++failures; std::cout << "FAIL strands do not rebuild the captures" << std::endl; }
+                          << String (build, 2) << " s; mean + strand k = take k, max error " << String (worst, 9) << std::endl;
+                if (worst > 1e-4) { ++failures; std::cout << "FAIL strands do not rebuild the takes" << std::endl; }
                 {
                     auto longer = d;
                     longer.decay = 2.0f * src->nativeRT;
@@ -2075,7 +1913,7 @@ int cmdCaptures (const File& root, const StringArray& ids)
                     const auto t2 = std::chrono::steady_clock::now();
                     designIR (*src, nullptr, longer);
                     const auto t3 = std::chrono::steady_clock::now();
-                    std::cout << "    decay x2: build " << String (std::chrono::duration<double> (t2 - t1).count(), 2) << " s with the 8 captures, "
+                    std::cout << "    decay x2: build " << String (std::chrono::duration<double> (t2 - t1).count(), 2) << " s with the 8 takes, "
                               << String (std::chrono::duration<double> (t3 - t2).count(), 2) << " s without, " << String (l->length() / sr, 2) << " s long" << std::endl;
                 }
 
@@ -2129,7 +1967,7 @@ int cmdCaptures (const File& root, const StringArray& ids)
                     perSec.push_back (10.0 * std::log10 (y / x));
                 }
                 const auto [lo, hi] = std::minmax_element (perSec.begin(), perSec.end());
-                std::cout << "    steady noise vs capture 1: " << String (10.0 * std::log10 (eb / ea), 2) << " dB (per second "
+                std::cout << "    steady noise vs take 1: " << String (10.0 * std::log10 (eb / ea), 2) << " dB (per second "
                           << String (*lo, 2) << " .. " << String (*hi, 2) << "), CPU " << String (100.0 * a.seconds / secs, 2)
                           << " % static, " << String (100.0 * b.seconds / secs, 2) << " % with Weave" << std::endl;
             }
@@ -2138,13 +1976,13 @@ int cmdCaptures (const File& root, const StringArray& ids)
     return failures == 0 ? 0 : 1;
 }
 
-int cmdHandover (const File& root, const String& id)
+int cmdHandover (const String& id)
 {
     using namespace weavecheck;
     const double sr = 48000.0;
     const int block = 512;
     Library lib;
-    lib.useCaptures (root != File() ? root : sublime::Shared::findCaptures ({}));
+    if (openVapor (lib) == nullptr) return 1;
     const auto* p = lib.find (id);
     if (p == nullptr) { std::cout << "no program " << id << std::endl; return 1; }
     String err;
@@ -2468,8 +2306,6 @@ int cmdMenu (const File& outDir, double rate, int block)
 
 namespace vaporcheck
 {
-using Source = sublime::Shared::Source;
-
 double wetDb (const concert7::SourceIR& s)
 {
     double e = 0.0;
@@ -2485,44 +2321,62 @@ double memoryMb()
     return 0.0;
 }
 
-int levels (double rate, int step, int from)
+int levels (const File& tableFile, bool record, int step, int from)
 {
-    Library ls, vapor;
-    ls.useCaptures (sublime::Shared::findCaptures ({}));
+    int failures = 0;
+    auto fail = [&] (const String& m) { ++failures; std::cout << "FAIL " << m << std::endl; };
     String error;
-    const auto bank = sublime::VaporBank::open (sublime::Shared::findVapor ({}, "Vapor7.irdata", "SUBLIME7_VAPOR"), {}, error);
-    if (bank == nullptr || ! ls.usesCaptures()) { std::cout << "FAIL needs both sources " << error << std::endl; return 1; }
-    vapor.useVapor (bank);
-    int failures = 0, n = 0;
-    if (ls.getPrograms().size() != vapor.getPrograms().size()) { ++failures; std::cout << "FAIL program count" << std::endl; }
-    for (size_t i = 0; i < std::min (ls.getPrograms().size(), vapor.getPrograms().size()); ++i)
+    Library lib;
+    if (openVapor (lib) == nullptr) return 1;
+    const auto& programs = lib.getPrograms();
+    int covered = 0;
+    for (const auto& p : programs) covered += p.factory.reverbTime > 0.0f ? 1 : 0;
+    std::cout << programs.size() << " programs, " << covered << " with factory settings" << std::endl;
+    if (programs.size() != 221 || covered != 221) fail ("the factory settings do not cover all 221 programs");
+
+    const int rates[] = { 44100, 48000, 96000 };
+    std::map<String, std::array<double, 3>> expected;
+    if (! record)
     {
-        const auto &a = ls.getPrograms()[i], &b = vapor.getPrograms()[i];
-        if (a.id != b.id || a.name != b.name || a.category != b.category || a.number != b.number || a.key != b.key)
+        StringArray lines;
+        tableFile.readLines (lines);
+        for (const auto& line : lines)
         {
-            ++failures;
-            std::cout << "FAIL program " << a.id << " / " << b.id << std::endl;
+            const auto cells = StringArray::fromTokens (line, "\t", {});
+            if (cells.size() == 4) expected[cells[0]] = { cells[1].getDoubleValue(), cells[2].getDoubleValue(), cells[3].getDoubleValue() };
         }
+        if (expected.size() != programs.size()) fail (tableFile.getFullPathName() + " holds " + String ((int) expected.size()) + " programs");
     }
-    const auto& table = sublime::builtinLevels();
-    double worst = 0.0, sum = 0.0;
+    String recorded;
+    double worst = 0.0;
     String worstName;
-    for (size_t i = (size_t) from; i < ls.getPrograms().size(); i += (size_t) step)
+    int n = 0;
+    for (size_t i = (size_t) from; i < programs.size(); i += (size_t) step)
     {
-        const auto& p = ls.getPrograms()[i];
-        const auto* v = vapor.find (p.id);
-        if (v == nullptr) continue;
-        const auto it = table.find (p.key);
-        const auto* lv = it == table.end() ? nullptr : &it->second;
-        const auto a = sublime::loadProgram (p, rate, error, false, lv), b = sublime::loadProgram (*v, rate, error, false, lv);
-        if (a == nullptr || b == nullptr) { ++failures; std::cout << "FAIL " << p.id << " " << error << std::endl; continue; }
-        const double d = wetDb (*b) - wetDb (*a);
-        sum += d; ++n;
-        if (std::abs (d) > std::abs (worst)) { worst = d; worstName = p.key; }
-        if (std::abs (d) > 1.0) { ++failures; std::cout << "FAIL " << p.key << " differs by " << String (d, 2) << " dB" << std::endl; }
+        const auto& p = programs[i];
+        const auto known = expected.find (p.key);
+        if (! record && known == expected.end()) { fail ("no level recorded for " + p.key); continue; }
+        recorded << p.key;
+        for (size_t r = 0; r < std::size (rates); ++r)
+        {
+            const auto ir = sublime::loadProgram (p, rates[r], error, false, &p.factory);
+            if (ir == nullptr) { fail (p.id + " " + error); continue; }
+            const double level = wetDb (*ir);
+            recorded << "\t" << String (level, 3);
+            if (record) continue;
+            const double d = level - known->second[r];
+            if (std::abs (d) > std::abs (worst)) { worst = d; worstName = p.key + " at " + String (rates[r]) + " Hz"; }
+            if (std::abs (d) > 0.1) fail (p.key + " at " + String (rates[r]) + " Hz differs by " + String (d, 2) + " dB");
+        }
+        recorded << "\n";
+        ++n;
     }
-    std::cout << String (rate, 0) << " Hz, " << n << " programs: Vapor - captures average " << String (sum / std::max (1, n), 3) << " dB, worst "
-              << String (worst, 2) << " dB (" << worstName << ")" << std::endl;
+    if (record)
+    {
+        if (failures == 0 && ! tableFile.replaceWithText (recorded, false, false, "\n")) fail ("cannot write " + tableFile.getFullPathName());
+        std::cout << "recorded " << n << " programs in " << tableFile.getFullPathName() << std::endl;
+    }
+    else std::cout << n << " programs at 3 rates: worst difference " << String (worst, 3) << " dB (" << worstName << ")" << std::endl;
     return failures;
 }
 
@@ -2534,7 +2388,7 @@ int play (double rate, int block)
     const double t0 = ms();
     sublime::SublimeProcessor proc;
     const double tOpen = ms() - t0;
-    if (proc.getShared().getSource() != Source::Vapor) { fail ("Vapor is not the source: run with SUBLIME7_LS=off"); return failures; }
+    if (! proc.getShared().hasPrograms()) { fail (proc.getShared().getVaporError()); return failures; }
     AudioBuffer<float> buf (2, block);
     MidiBuffer midi;
     proc.setPlayConfigDetails (2, 2, rate, block);
@@ -2609,7 +2463,7 @@ int offline (double rate, int block)
     for (bool live : { false, true })
     {
         sublime::SublimeProcessor proc;
-        if (proc.getShared().getSource() != Source::Vapor) { fail ("Vapor is not the source"); return failures; }
+        if (! proc.getShared().hasPrograms()) { fail (proc.getShared().getVaporError()); return failures; }
         proc.setPlayConfigDetails (2, 2, rate, block);
         if (! live) proc.setNonRealtime (true);
         proc.prepareToPlay (rate, block);
@@ -2639,46 +2493,36 @@ int sessions (double rate, int block)
 {
     int failures = 0;
     auto fail = [&] (const String& m) { ++failures; std::cout << "FAIL " << m << std::endl; };
+    const String program = "LS/Plates1/06 Vocal Plate";
     sublime::SublimeProcessor proc;
-    auto& shared = proc.getShared();
-    if (! shared.hasCaptures() || ! shared.hasVapor()) { fail ("needs both sources"); return failures; }
-    if (shared.getSource() != Source::Captures) fail ("the captures are not the default source");
+    if (! proc.getShared().hasPrograms()) { fail (proc.getShared().getVaporError()); return failures; }
     proc.setPlayConfigDetails (2, 2, rate, block);
     proc.prepareToPlay (rate, block);
     proc.setWeaveForChecks (false);
-    proc.selectPreset ("LS/Plates1/06 Vocal Plate", true);
-    settle (proc, block, rate);
-    MessageManager::getInstance()->runDispatchLoopUntil (100);
-    setParam (proc, ParamID::decay, 3.0f);
-    auto energy = [&] {
+    auto decay = [&] { return proc.getAPVTS().getRawParameterValue (ParamID::decay)->load(); };
+    auto check = [&] (const String& when) {
         settle (proc, block, rate);
         MessageManager::getInstance()->runDispatchLoopUntil (100);
         settle (proc, block, rate);
-        double e = 0.0;
-        const auto ir = proc.getCurrentIR();
-        for (int c = 0; c < 4; ++c) for (float v : wholeResponse (*ir, c)) e += (double) v * v;
-        return 10.0 * std::log10 (std::max (e, 1e-30));
+        std::cout << when << ": " << proc.getPresetId() << ", plays " << proc.getStatus().presetName << ", decay " << decay() << std::endl;
+        if (proc.getPresetId() != program || proc.getStatus().presetName != "Vocal Plate" || std::abs (decay() - 3.0f) > 1e-3f) fail (when);
     };
-    auto decay = [&] { return proc.getAPVTS().getRawParameterValue (ParamID::decay)->load(); };
-    const double captured = energy();
-    const auto original = proc.getCurrentIR();
-    MemoryBlock saved, savedWithVapor;
+    const String xml = "<Sublime7 presetId=\"" + program + "\"><PARAM id=\"decay\" value=\"3.0\"/></Sublime7>";
+    MemoryBlock old, saved;
+    AudioProcessor::copyXmlToBinary (*parseXML (xml), old);
+    proc.setStateInformation (old.getData(), (int) old.getSize());
+    check ("a session saved by 1.x");
     proc.getStateInformation (saved);
-    if (const auto e = shared.setSource (Source::Vapor); e.isNotEmpty()) fail (e);
-    const double generated = energy();
-    std::cout << "Vocal Plate, decay 3 s: captures " << String (captured, 2) << " dB, Vapor " << String (generated, 2) << " dB, now "
-              << proc.getPresetId() << " decay " << decay() << std::endl;
-    if (std::abs (captured - generated) > 1.0) fail ("level differs through the plugin");
-    if (proc.getPresetId() != "LS/Plates1/06 Vocal Plate" || std::abs (decay() - 3.0f) > 1e-3f) fail ("the program or a control changed with the source");
-    if (proc.getCurrentIR() == original) fail ("the source did not change");
-    proc.getStateInformation (savedWithVapor);
     proc.selectPreset (kLargeHall, true);
+    settle (proc, block, rate);
     proc.setStateInformation (saved.getData(), (int) saved.getSize());
-    if (std::abs (energy() - generated) > 0.01 || proc.getPresetId() != "LS/Plates1/06 Vocal Plate") fail ("captures session with Vapor");
-    shared.setSource (Source::Captures);
+    check ("the same session saved again");
+    const auto preset = File::createTempFile (sublime::SublimeProcessor::kPresetExtension);
+    preset.replaceWithText (xml);
     proc.selectPreset (kLargeHall, true);
-    proc.setStateInformation (savedWithVapor.getData(), (int) savedWithVapor.getSize());
-    if (std::abs (energy() - captured) > 0.01 || proc.getPresetId() != "LS/Plates1/06 Vocal Plate") fail ("Vapor session with the captures");
+    if (const auto problem = proc.loadPreset (preset); problem.isNotEmpty()) fail (problem);
+    preset.deleteFile();
+    check ("a preset saved by 1.x");
     return failures;
 }
 
@@ -2724,6 +2568,9 @@ int packReading()
     a.useVapor (live);
     b.useVapor (alone);
     if (a.getPrograms().size() != b.getPrograms().size()) fail ("program count");
+    for (const auto& p : b.getPrograms())
+        if (const auto* q = a.find (p.id); q == nullptr || p.factory.headDb != q->factory.headDb || p.factory.tailDb != q->factory.tailDb || p.factory.masterDb != q->factory.masterDb)
+            fail (p.id + " has other levels in the pack");
     double worst = -400.0;
     for (int i = 0; i < (int) b.getPrograms().size(); i += 44)
     {
@@ -2861,7 +2708,6 @@ int renewing (const File& folder)
     {
         sublime::SublimeProcessor proc;
         std::unique_ptr<sublime::SublimeEditor> ed (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
-        ed->getGui().closeWelcome();
         ed->getGui().openPack();
         ed->tick();
         if (! proc.getShared().getVaporBank()->packIsOutdated()) fail ("the session uses the old pack");
@@ -2931,74 +2777,12 @@ int cmdVaporGui (const File& outDir, double rate, int block, float shotScale)
         if (! ok()) fail ("timed out");
     };
     ed->tick();
-    if (proc.getShared().hasCaptures())
-    {
-        ambience::GuiHost& options = *ed;
-        auto& shared = proc.getShared();
-        if (shared.getSource() != sublime::Shared::Source::Captures) fail ("the captures are not the source at the start");
-        if (! gui.offersCaptures() || gui.offersPack()) fail ("gear menu when starting with the captures");
-        options.setOption (ambience::GuiOptions::kFromVapor, true);
-        ed->tick();
-        if (gui.offersCaptures() || ! gui.offersPack()) fail ("gear menu after switching to Vapor7");
-        options.setOption (ambience::GuiOptions::kFromCaptures, true);
-        ed->tick();
-        if (! gui.offersCaptures() || gui.offersPack()) fail ("gear menu after switching back");
-        std::cout << "vapor gui, started with the captures" << (failures == 0 ? ": checks passed" : ": checks failed") << std::endl;
-        return failures == 0 ? 0 : 1;
-    }
-    if (gui.setupShown()) fail ("the start screen opened although Vapor is there");
-    if (! gui.welcomeShown()) fail ("no welcome on first load");
-    shot ("welcome");
-    {
-        std::unique_ptr<sublime::SublimeEditor> other (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
-        if (! other->getGui().welcomeShown()) fail ("no welcome in the second window");
-        click (500, 130);
-        if (! gui.welcomeShown()) fail ("a click beside the buttons closed the welcome");
-        click (759, 284);
-        if (gui.welcomeShown() || gui.setupShown()) fail ("KEEP USING VAPOR7");
-        other->tick();
-        if (other->getGui().welcomeShown()) fail ("the second window kept the welcome");
-        std::unique_ptr<sublime::SublimeEditor> later (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
-        if (later->getGui().welcomeShown()) fail ("the welcome came back in a new window");
-        if (sublime::Shared().wantsWelcome()) fail ("the welcome was not saved as seen");
-    }
-    gui.openWelcome();
-    click (569, 284);
-    if (gui.welcomeShown() || ! gui.setupShown()) fail ("ADD THE CAPTURES");
-    click (814, 364);
-    if (gui.setupShown()) fail ("CLOSE did not close the captures screen");
-    {
-        ambience::GuiHost& options = *ed;
-        auto& shared = proc.getShared();
-        auto menu = [&] (bool captures, bool pack, const String& when) {
-            ed->tick();
-            if (gui.offersCaptures() != captures || gui.offersPack() != pack) fail ("gear menu " + when);
-        };
-        menu (true, true, "without captures");
-        options.setOption (ambience::GuiOptions::kFromVapor, true);
-        if (const auto ls = SystemStats::getEnvironmentVariable ("REFERENCE_LS", {}); ls.isNotEmpty())
-        {
-            if (! shared.addCaptures (File (ls))) fail ("cannot add the captures");
-            if (shared.getSource() != sublime::Shared::Source::Captures) fail ("adding the captures did not switch to them");
-            menu (true, false, "after adding the captures");
-            options.setOption (ambience::GuiOptions::kFromVapor, true);
-            menu (false, true, "with Vapor7");
-            options.setOption (ambience::GuiOptions::kFromCaptures, true);
-            menu (true, false, "back on the captures");
-            if (gui.setupShown() || shared.getSource() != sublime::Shared::Source::Captures) fail ("switching with both sources");
-            std::cout << "captures added and switched" << std::endl;
-            return failures == 0 ? 0 : 1;
-        }
-    }
+    if (gui.setupShown()) fail ("the start screen opened although Vapor7 is there");
+    if (! gui.offersPack()) fail ("the gear menu does not offer the IR pack");
     shot ("main");
-    gui.openSetup();
-    shot ("setup");
-    click (814, 364);
-    if (gui.setupShown()) fail ("CLOSE did not close the captures screen");
     gui.openAbout();
     shot ("about");
     click (814, 364);
-    if (outDir.getFileName() == "start") return failures;
     gui.openPack();
     shot ("pack-idle");
     click (330, 364);
@@ -3019,15 +2803,15 @@ int cmdVaporGui (const File& outDir, double rate, int block, float shotScale)
     return failures == 0 ? 0 : 1;
 }
 
-int cmdVapor (const String& part, double rate, int block, int step, int from)
+int cmdVapor (const String& part, double rate, int block, int step, int from, const File& table, bool record)
 {
     MessageManager::getInstance();
-    const int failures = part == "levels" ? vaporcheck::levels (rate, step, from) : part == "play" ? vaporcheck::play (rate, block)
+    const int failures = part == "levels" ? vaporcheck::levels (table, record, step, from) : part == "play" ? vaporcheck::play (rate, block)
                        : part == "offline" ? vaporcheck::offline (rate, block) : part == "sessions" ? vaporcheck::sessions (rate, block)
                        : part == "damaged" ? vaporcheck::damaged() : part == "pack" ? vaporcheck::packReading()
                        : part == "build" ? vaporcheck::packBuilding (File::getCurrentWorkingDirectory())
                        : part == "renew" ? vaporcheck::renewing (File::getCurrentWorkingDirectory()) : -1;
-    if (failures < 0) { std::cout << "vapor levels | play | offline | sessions | damaged | pack | build" << std::endl; return 1; }
+    if (failures < 0) { std::cout << "vapor levels [--record] | play | offline | sessions | damaged | pack | build | renew | gui" << std::endl; return 1; }
     std::cout << "vapor " << part << (failures == 0 ? " checks passed" : " checks failed") << std::endl;
     return failures == 0 ? 0 : 1;
 }
@@ -3045,34 +2829,34 @@ int main (int argc, char* argv[])
     const double rate = opt ("--rate", "48000").getDoubleValue();
     const String cmd = args.isEmpty() ? String ("help") : args[0];
 
-    if (cmd == "start") return cmdStart (File (opt ("--ls", "")), File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/start")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue());
+    if (cmd == "start") return cmdStart (args.contains ("--data") ? File::getCurrentWorkingDirectory().getChildFile (opt ("--data", "")) : File(), File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/start")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue());
     if (cmd == "vst3") return cmdVst3 (opt ("--path", ""), rate, opt ("--block", "512").getIntValue());
     if (cmd == "surround") return cmdSurround (rate, opt ("--block", "512").getIntValue());
     if (cmd == "sursweep") return cmdSurAll (rate, opt ("--block", "512").getIntValue(), args.contains ("--quick"));
     if (cmd == "menu") return cmdMenu (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/menu")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "weave") return cmdWeave();
     if (cmd == "vapor" && args.size() > 1 && args[1] == "gui") return cmdVaporGui (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/vapor")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue());
-    if (cmd == "vapor") return cmdVapor (args.size() > 1 ? args[1] : String(), rate, opt ("--block", "512").getIntValue(), std::max (1, opt ("--step", "1").getIntValue()), opt ("--from", "0").getIntValue());
+    if (cmd == "vapor") return cmdVapor (args.size() > 1 ? args[1] : String(), rate, opt ("--block", "512").getIntValue(), std::max (1, opt ("--step", "1").getIntValue()), opt ("--from", "0").getIntValue(),
+                                           File::getCurrentWorkingDirectory().getChildFile (opt ("--table", "tools/levels.tsv")), args.contains ("--record"));
     if (cmd == "eq") return cmdEq();
-    if (cmd == "captures")
+    if (cmd == "takes")
     {
         StringArray ids;
         for (int i = 1; i < args.size(); ++i)
             if (args[i].startsWith ("LS/")) ids.add (args[i]);
         if (ids.isEmpty()) ids.addArray ({ "LS/Halls1/16 Amsterdam Hall", "LS/Halls2/01 Large Hall" });
-        return cmdCaptures (File (opt ("--ls", "")), ids);
+        return cmdTakes (ids);
     }
-    if (cmd == "handover") return cmdHandover (File (opt ("--ls", "")), opt ("--program", "LS/Halls1/16 Amsterdam Hall"));
+    if (cmd == "handover") return cmdHandover (opt ("--program", "LS/Halls1/16 Amsterdam Hall"));
     if (cmd == "live") return cmdLive (rate, opt ("--block", "512").getIntValue());
     if (cmd == "golden") return cmdGolden (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/golden.f32")), opt ("--block", "512").getIntValue());
     if (cmd == "plugin") return cmdPlugin (rate, opt ("--block", "512").getIntValue());
     if (cmd == "blocks") return cmdBlocks (rate, opt ("--block", "512").getIntValue(), opt ("--seconds", "20").getDoubleValue());
     if (cmd == "levels") return cmdLevels (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/levels")), rate,
                                            opt ("--block", "512").getIntValue());
-    if (cmd == "import") return cmdImport (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/import")), File (opt ("--archive", "")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "gui") return cmdGui (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/gui")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue(), opt ("--theme", "violet") == "light", opt ("--colour", "-1").getIntValue());
 
-    std::cout << "sublime7-dev start [--ls folder] | plugin | gui | surround | sursweep | weave | eq | captures | levels | vapor part | import --archive file | blocks | vst3 --path file  [--block n] [--rate hz]"
+    std::cout << "sublime7-dev start [--data file] | plugin | gui | surround | sursweep | weave | eq | takes | handover | levels | vapor part | blocks | vst3 --path file  [--block n] [--rate hz]"
               << std::endl;
     return cmd == "help" ? 0 : 1;
 }

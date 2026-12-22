@@ -70,7 +70,7 @@ void applyNonlinLength (DesignParams& dp, const String& key, float shown, float 
     taken out and the one at the setting put in; the
     late part through the decay rebuild, so the capture's noise stays below its reverb. The reverb's filter shape
     follows dp.secondBank (toFactoryRelative), as below the factory value. */
-void applyRolloffLift (DesignParams& dp, float shownEr, float shownLate, const CaptureLevels& f)
+void applyRolloffLift (DesignParams& dp, float shownEr, float shownLate, const FactorySettings& f)
 {
     if (f.erRolloffHz > 0.0f && shownEr > f.erRolloffHz * 1.001f)
     {
@@ -87,7 +87,7 @@ void applyRolloffLift (DesignParams& dp, float shownEr, float shownLate, const C
 /** VLF meter: the share (amplitude) of the reverb below about 80 Hz that the Very Low Freq control sets, so the meter
     shows the control's VLF layer rather than all low reverb: none when it is Off, with a table entry the layer
     against the program's floor, else the whole low band. */
-float vlfMeterShare (float vlfShown, const CaptureLevels* f)
+float vlfMeterShare (float vlfShown, const FactorySettings* f)
 {
     if (vlfShown <= kVlfOffDb + 0.01f) return 0.0f;
     if (f == nullptr || f->vlfLayerDb <= -90.0f) return 1.0f;
@@ -96,10 +96,10 @@ float vlfMeterShare (float vlfShown, const CaptureLevels* f)
     return (float) std::sqrt (layerP / std::max (1e-12, floorP + layerP));
 }
 
-/** The controls show the programs' own values; the captures already sound like the program's factory setting, so the
+/** The controls show the programs' own values; the responses already sound like the program's factory setting, so the
     response is designed with the difference to it. Without a table entry the controls keep their own meaning (the
     VLF control's default stands in for the factory value). */
-void toFactoryRelative (DesignParams& dp, const CaptureLevels* f, float nativeRT)
+void toFactoryRelative (DesignParams& dp, const FactorySettings* f, float nativeRT)
 {
     // Very Low Freq: off removes the low reverb (unless its factory setting is Off), else the change to the
     // factory value (gain below about 120 Hz)
@@ -129,7 +129,7 @@ void toFactoryRelative (DesignParams& dp, const CaptureLevels* f, float nativeRT
         dp.decayReference = f->reverbTime;
     }
 
-    // early / late: the captures hold the factory balance (a block at -20 dB is off there)
+    // early / late: the responses hold the factory balance (a block at -20 dB is off there)
     auto level = [] (float shown, float factory) {
         if (shown <= kLevelOffDb + 0.01f) return kLevelOffDb;
         if (factory <= -20.0f) return 0.0f;
@@ -175,7 +175,7 @@ void toFactoryRelative (DesignParams& dp, const CaptureLevels* f, float nativeRT
     }
 }
 
-std::vector<std::pair<const char*, float>> factoryValues (const CaptureLevels& f)
+std::vector<std::pair<const char*, float>> factoryValues (const FactorySettings& f)
 {
     std::vector<std::pair<const char*, float>> v {
         { ParamID::early, f.headDb <= -20.0f ? kLevelOffDb : f.headDb },
@@ -204,7 +204,7 @@ std::vector<std::pair<const char*, float>> factoryValues (const CaptureLevels& f
 class SublimeProcessor::Builder : public Thread
 {
 public:
-    explicit Builder (SublimeProcessor& p) : Thread ("Sublime7 IR builder"), owner (p), seen (p.shared->getSource()) {}
+    explicit Builder (SublimeProcessor& p) : Thread ("Sublime7 IR builder"), owner (p) {}
 
     void run() override
     {
@@ -212,12 +212,10 @@ public:
         {
             wake.wait (40);
             if (threadShouldExit()) break;
-            if (const auto kind = owner.shared->getSource(); kind != Shared::Source::None
-                && (owner.waitingForCaptures.load() || kind != seen))
+            if (owner.waitingForPrograms.load() && owner.shared->hasPrograms())
             {
-                if (! owner.waitingForCaptures.exchange (false)) owner.rebuildRequested = true;
-                seen = kind;
-                owner.capturesArrived = true;
+                owner.waitingForPrograms = false;
+                owner.programsArrived = true;
                 owner.triggerAsyncUpdate();
             }
             if (! owner.rebuildRequested.load() && owner.upgradePending.load()
@@ -239,7 +237,6 @@ public:
 
 private:
     SublimeProcessor& owner;
-    Shared::Source seen;
     WaitableEvent wake;
 };
 
@@ -424,7 +421,7 @@ void SublimeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     rebuildRequested = false;
     lastRequestMs = Time::getMillisecondCounterHiRes();
-    if (shared->getSource() == Shared::Source::Vapor && ! isNonRealtime())
+    if (shared->hasPrograms() && ! isNonRealtime())
     {
         rebuildRequested = true;
         builder->trigger();
@@ -1023,7 +1020,7 @@ bool SublimeProcessor::otherTakesReady()
 {
     std::unique_lock<std::mutex> lk (buildMutex, std::try_to_lock);
     if (! lk.owns_lock()) return false;
-    if (sourceProgram == nullptr || sourceProgram->vapor == nullptr || source == nullptr || source->takesLoaded) return true;
+    if (sourceProgram == nullptr || source == nullptr || source->takesLoaded) return true;
     if (! vaporTakes.isFor (source.get()))
         vaporTakes.start (sourceProgram->vapor, sourceProgram->vaporIndex, source, shared->levelsFor (*sourceProgram));
     return vaporTakes.finished();
@@ -1045,10 +1042,9 @@ void SublimeProcessor::buildNow()
 
     if (! shared->hasPrograms())
     {
-        waitingForCaptures = true;
+        waitingForPrograms = true;
         interimBuild = false;
-        const auto problem = shared->getVaporError();
-        setStatusMessage (problem.isNotEmpty() ? problem : "Add the LiquidSonics captures to start", false);
+        setStatusMessage (shared->getVaporError(), false);
         return;
     }
     auto id = getPresetId();
@@ -1064,33 +1060,32 @@ void SublimeProcessor::buildNow()
     const auto* program = lib.find (id);
     const auto* levels = shared->levelsFor (*program);
     const String sourceId = program->sourceId;
-    const bool vapor = program->vapor != nullptr;
     const StopCheck stop = [&] {
-        return abortBuild.load() || builder->threadShouldExit() || getPresetId() != id || &shared->getLibrary() != &lib;
+        return abortBuild.load() || builder->threadShouldExit() || getPresetId() != id;
     };
 
     auto dp = readDesignParams();
-    const bool captures = dp.strandCount > 0;
+    const bool weaving = dp.strandCount > 0;
     auto matches = [&] (const std::shared_ptr<SourceIR>& s) {
         return s != nullptr && s->presetId == sourceId && std::abs (s->sampleRate - sr) < 0.5;
     };
-    if (vaporTakes.isFor (source.get()) && ! (captures && matches (source)))
+    if (vaporTakes.isFor (source.get()) && ! (weaving && matches (source)))
         vaporTakes.cancel();
     bool takesMissing = false;
-    if (vapor && captures)
+    if (weaving)
     {
         auto full = [&] (const std::shared_ptr<SourceIR>& s) { return matches (s) && s->takesLoaded; };
         takesMissing = ! full (source) && std::none_of (recentSources.begin(), recentSources.end(), full)
                        && ! (matches (source) && vaporTakes.isFor (source.get()) && vaporTakes.finished());
     }
-    const bool quick = captures && ! isNonRealtime()
+    const bool quick = weaving && ! isNonRealtime()
                        && (takesMissing || Time::getMillisecondCounterHiRes() - lastRequestMs.load() < kSettleMs + 40.0);
-    if (vapor && (quick || takesMissing || ! matches (source))) interimBuild = true;
+    if (quick || takesMissing || ! matches (source)) interimBuild = true;
     upgradePending = quick;
     if (quick)
         dp.strandCount = 0;
     auto usable = [&] (const std::shared_ptr<SourceIR>& s) {
-        return matches (s) && (quick || ! captures || s->takesLoaded);
+        return matches (s) && (quick || ! weaving || s->takesLoaded);
     };
 
     if (! usable (source))
@@ -1101,7 +1096,7 @@ void SublimeProcessor::buildNow()
                 loaded = recent;
         if (loaded == nullptr)
         {
-            if (vapor && matches (source))
+            if (matches (source))
             {
                 if (! vaporTakes.isFor (source.get()))
                     vaporTakes.start (program->vapor, program->vaporIndex, source, levels);
@@ -1116,17 +1111,17 @@ void SublimeProcessor::buildNow()
             if (loaded == nullptr)
             {
                 setStatusMessage ("Loading...", true);
-                loaded = loadProgram (*program, sr, error, captures && ! quick, levels, stop);
+                loaded = loadProgram (*program, sr, error, weaving && ! quick, levels, stop);
             }
             if (loaded == nullptr)
             {
-                if (vapor && stop()) return;
+                if (stop()) return;
                 interimBuild = false;
                 setStatusMessage (error, false);
                 return;
             }
         }
-        if (vapor && matches (source))
+        if (matches (source))
             recentSources.erase (std::remove (recentSources.begin(), recentSources.end(), loaded), recentSources.end());
         else if (source != nullptr)
         {
@@ -1158,7 +1153,7 @@ void SublimeProcessor::buildNow()
             patternProgram = "LS/" + donor;
     }
     const String patternId = patternProgram.isEmpty() ? patternProgram : patternProgram + "@" + sourceId;
-    const CaptureLevels* donorLevels = nullptr;
+    const FactorySettings* donorLevels = nullptr;
     if (patternId.isEmpty())
         patternSource.reset();
     else
@@ -1174,7 +1169,7 @@ void SublimeProcessor::buildNow()
         }
     }
 
-    const CaptureLevels* factory = levels != nullptr && levels->reverbTime > 0.0f ? levels : nullptr;
+    const FactorySettings* factory = levels != nullptr && levels->reverbTime > 0.0f ? levels : nullptr;
     const bool keepDecay = shared->isKept (ParamGroup::Decay);
     {
         const ScopedLock sl (statusLock);
@@ -1286,8 +1281,8 @@ void SublimeProcessor::handleAsyncUpdate()
         suspendProcessing (false);
     }
 
-    if (capturesArrived.exchange (false))
-        startCaptures();
+    if (programsArrived.exchange (false))
+        startPrograms();
 
     if (pendingFactory.exchange (false))
         applyFactorySettings (getPresetId(), shared->getKeptGroups());
@@ -1360,7 +1355,7 @@ void SublimeProcessor::parameterChanged (const String& id, float)
         updateLateLayout();
 }
 
-const CaptureLevels* SublimeProcessor::factoryFor (const String& programId) const
+const FactorySettings* SublimeProcessor::factoryFor (const String& programId) const
 {
     const auto* program = library().find (programId);
     const auto* levels = program != nullptr ? shared->levelsFor (*program) : nullptr;
@@ -1405,7 +1400,7 @@ void SublimeProcessor::selectPreset (const String& id, bool userAction)
     sendChangeMessage();
 }
 
-void SublimeProcessor::startCaptures()
+void SublimeProcessor::startPrograms()
 {
     if (library().find (getPresetId()) == nullptr)
         selectPreset (shared->getDefaultProgramId(), true);
@@ -1515,6 +1510,7 @@ void SublimeProcessor::applyStateTree (ValueTree tree)
         const ScopedLock sl (statusLock);
         presetId = id.isNotEmpty() ? id : shared->getDefaultProgramId();
         pendingNativeDecay = -1.0f;
+        pendingFactory = false;
         userPresetChange = false;
     }
     syncProgramParameters();
@@ -1581,7 +1577,7 @@ String SublimeProcessor::loadPreset (const File& file)
     if (id.isNotEmpty() && library().find (id) == nullptr)
         return "This preset uses the program " + id.fromLastOccurrenceOf ("/", false, false)
                + (shared->hasPrograms() ? ", which is not available here. The default program plays instead."
-                                        : ". Add the LiquidSonics captures to hear it.");
+                                        : ", but the Vapor7 programs are missing.");
     return {};
 }
 

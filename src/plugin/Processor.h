@@ -115,8 +115,8 @@ public:
 
     float getVlfTime() const;
 
-    /** The factory settings of a program (LiquidSonics captures with a table entry), else nullptr. */
-    const CaptureLevels* factoryFor (const juce::String& programId) const;
+    /** The factory settings of a program (those with a table entry), else nullptr. */
+    const FactorySettings* factoryFor (const juce::String& programId) const;
     /** The current program's factory value of a control (what a double-click returns to), NaN where none. */
     float factoryValue (const juce::String& paramID) const;
 
@@ -197,16 +197,16 @@ private:
     std::atomic<bool> abortBuild { false };
     std::atomic<bool> rebuildRequested { false };
     std::atomic<bool> building { false };
-    // LiquidSonics captures: a change is first built from capture 1 alone, the eight captures with Weave follow
+    // A change is first built from take 1 alone, the eight takes with Weave follow
     // once nothing has changed for kSettleMs
     static constexpr double kSettleMs = 150.0;
     std::atomic<double> lastRequestMs { 0.0 };
     std::atomic<bool> upgradePending { false };
-    std::atomic<bool> waitingForCaptures { false }, capturesArrived { false };
+    std::atomic<bool> waitingForPrograms { false }, programsArrived { false };
     std::atomic<bool> userPresetChange { false };
     // program choice as automation (ProgID): written on every program change (syncingProgram > 0 meanwhile, so the
     // write is not taken for automation), applied on the message thread when the host moves them
-    void startCaptures();
+    void startPrograms();
     void syncProgramParameters();
     void applyProgramParameters();
     std::atomic<int> syncingProgram { 0 };

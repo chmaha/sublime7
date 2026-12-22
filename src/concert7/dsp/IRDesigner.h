@@ -134,7 +134,7 @@ struct DesignParams
     VlfCourse vlfCourse;
     float erRolloffHz = 22000.0f;
     float lateRolloffHz = 22000.0f;
-    // Roll-off (LS captures, below the factory value): the filter moved from the factory frequency (the capture has
+    // Roll-off (captures, below the factory value): the filter moved from the factory frequency (the capture has
     // it already) to erRolloffHz / lateRolloffHz, in the factory filter's shape. 0 = a plain low
     // pass at erRolloffHz / lateRolloffHz (Butterworth).
     float erRolloffFromHz = 0.0f;

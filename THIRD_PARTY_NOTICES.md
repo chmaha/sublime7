@@ -9,7 +9,6 @@ Sublime7 is GPL-3.0-or-later (see LICENSE). It includes or builds on:
 - **stb_truetype** by Sean Barrett, public domain or MIT: `libs/stb`.
 - **Fira Sans**, **Doto** and **Liberation Sans**, SIL Open Font License 1.1 (licence texts beside the fonts): `resources/fonts`. The title lettering is outlines of League Spartan Bold (SIL OFL 1.1, `resources/fonts/leaguespartan/OFL.txt`), made by `tools/title.py`.
 - **Radix Colors** 3.0.0, MIT licence (text below): the accent colours in `src/gui/AmbienceGui.cpp`, also used on the website. https://www.radix-ui.com/colors
-- **LiquidSonics Fusion-IR sources for the Bricasti M7** are not part of Sublime7 and are not in this repository or the installers: users download them from LiquidSonics, and Sublime7 plays that copy. The copyright in the captures rests with Bricasti; LiquidSonics makes them freely available for use in free or commercial convolution products, and any further distribution needs Bricasti's permission.
 - **Vapor7** (`src/vapor`, `resources/vapor/Vapor7.irdata`) is by chmaha, GPL-3.0-or-later (https://github.com/chmaha/vapor). Its programs are modelled on the Bricasti M7 and fitted to measurements of existing captures; every sample is generated and it holds no recordings. Bricasti is a trademark of its owner, who has no part in Vapor7 and does not endorse it.
 - Sublime7 is created and developed by chmaha, with contributions from pschopen. Weave, the interface, the processing after the convolution (VLF layer, tone, gate, width, Master Equaliser) and surround are by chmaha.
 

@@ -15,6 +15,6 @@ struct ProgramDelay
     bool on() const { return levelDb > -21.0f && timeMs > 0.0f; }
 };
 
-/** The factory delay of an LS program (key as levelKey); off where the program has none or no table entry. */
+/** The factory delay of a program (key as levelKey); off where the program has none or no table entry. */
 ProgramDelay programDelay (const juce::String& key);
 }

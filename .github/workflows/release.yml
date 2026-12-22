@@ -57,7 +57,12 @@ jobs:
 
       - name: Plugin checks
         if: matrix.os == 'linux'
-        run: SUBLIME7_LS=off xvfb-run -a build/Sublime7Dev_artefacts/Release/Sublime7Dev start
+        run: |
+          dev=build/Sublime7Dev_artefacts/Release/Sublime7Dev
+          SUBLIME7_VAPOR=off SUBLIME7_PACK=off xvfb-run -a $dev start --data resources/vapor/Vapor7.irdata
+          export SUBLIME7_VAPOR="$PWD/resources/vapor/Vapor7.irdata"
+          xvfb-run -a $dev vapor levels --step 28
+          xvfb-run -a $dev vapor sessions
 
       - name: NSIS
         if: matrix.os == 'windows'

@@ -217,4 +217,3 @@ footer .credits { flex-basis: 100%; font-size: 13px; line-height: 1.6; margin: 0
 .colour-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 18px; color: var(--t2); }
 .light-head { margin: 48px 0 6px; }
 .light-head + p { margin: 0 0 18px; }
-.dl .captures { margin-top: 56px; text-align: left; }

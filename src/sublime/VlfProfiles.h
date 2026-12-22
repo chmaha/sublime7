@@ -14,6 +14,6 @@ struct VlfProfile
     concert7::VlfCourse cut, boost;
 };
 
-/** The profile of an LS program (key as levelKey); nullptr where there is none. */
+/** The profile of a program (key as levelKey); nullptr where there is none. */
 const VlfProfile* vlfProfile (const juce::String& key);
 }

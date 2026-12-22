@@ -3,9 +3,12 @@
 
 #pragma once
 
+#include <map>
 #include "Library.h"
 
 namespace sublime
 {
-const LevelTable& builtinLevels();
+using FactoryTable = std::map<juce::String, FactorySettings>;
+
+const FactoryTable& factoryTable();
 }

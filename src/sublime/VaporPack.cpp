@@ -163,6 +163,16 @@ std::shared_ptr<VaporPack> VaporPack::open (const File& file, String& error)
     return pack;
 }
 
+std::array<float, 3> VaporPack::levelsOf (int index) const
+{
+    FileInputStream in (source);
+    if (in.failedToOpen() || ! in.setPosition (positions[(size_t) index] + kBlockHead) || readText (in) != names[index]) return {};
+    in.readFloat();
+    std::array<float, 3> levels {};
+    for (auto& v : levels) v = in.readFloat();
+    return levels;
+}
+
 std::shared_ptr<const VaporPack::Entry> VaporPack::load (int index, String& error)
 {
     std::lock_guard<std::mutex> lk (lock);

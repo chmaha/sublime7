@@ -62,7 +62,7 @@ namespace ProgID
     inline constexpr const char* number = "progNumber";
 }
 inline bool isProgramParameter (const juce::String& id) { return id.startsWith ("prog"); }
-// every category of the LiquidSonics captures, fixed so automation stays valid
+// every category, fixed so automation stays valid
 inline const juce::StringArray& programBankNames()
 {
     static const juce::StringArray names { "Halls", "Halls 2", "Plates", "Plates 2", "Rooms", "Rooms 2", "Chambers",
