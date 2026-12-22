@@ -107,6 +107,13 @@
 
 <h2 id="pack">2.1 The Vapor7 IR pack</h2>
 <p>Sublime7 generates each Vapor7 program when you choose it and stores nothing on disk, so you do not need the IR pack. With it, programs load faster, at every sample rate.</p>
+<p>The IR pack is worth having if:</p>
+<ul>
+  <li>you browse a lot of programs and want each one to play sooner</li>
+  <li>your computer is slow, or busy when you change programs</li>
+  <li>your projects use many instances, so they open sooner</li>
+</ul>
+<p>If you mostly pick one program and stay with it, you can leave it out. The sound is the same either way.</p>
 <p>Choose <b>Vapor7 IR Pack</b> in the options menu and click <b>Build IR Pack</b>. Sublime7 writes all 221 programs with eight takes each to <code>Vapor7.irpack</code>: 1.4 GB and 15 minutes or more. The folder is <code>~/.local/share/Sublime7</code> on Linux, <code>~/Library/Application Support/Sublime7</code> on macOS and <code>%LOCALAPPDATA%\Sublime7</code> on Windows. You can keep playing meanwhile, and close the window: it goes on while an instance of Sublime7 is open. <b>Stop</b> keeps the finished programs, and <b>Carry On</b> continues from there. Delete the file to go back to generating every program.</p>
 <p>You can also download the <a href="https://github.com/chmaha/vapor/releases/tag/vapor7-1.0">finished IR pack</a>, or a newer <code>Vapor7.irdata</code>, and drop it on the window. New data is used the next time the host starts. An IR pack made from other data is then left alone and programs are generated; build the IR pack again to replace it. Until the new one is finished you need space for both.</p>
 

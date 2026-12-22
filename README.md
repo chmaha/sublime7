@@ -40,6 +40,14 @@ The macOS and Windows installers are not signed by Apple or Microsoft, so the sy
 
 Sublime7 generates each Vapor7 program when you choose it: the first take plays as soon as it is ready, the other seven follow in the background. **Vapor7 IR Pack** in the gear menu writes all 221 programs to one file (1.4 GB, 15 minutes or more), so they load faster. You can stop and carry on later. Or download the [finished pack](https://github.com/chmaha/vapor/releases/tag/vapor7-1.0) and drop it on the window.
 
+The IR pack is worth having if:
+
+- you browse a lot of programs and want each one to play sooner
+- your computer is slow, or busy when you change programs
+- your projects use many instances, so they open sooner
+
+If you mostly pick one program and stay with it, you can leave it out. The sound is the same either way.
+
 ## Building from source
 
     git clone --recursive https://github.com/chmaha/sublime7
