@@ -1318,7 +1318,18 @@ void HexGui::drawFlow()
     drawFlowBackground (g.width(), g.height());
     title (0, 24, 42, 24, th.su, 0, th.ti, 122.0);
     title (1, 24 + titleWidth (0, 24) + 13, 30, 12, th.su);
-    text (24 + titleWidth (0, 24) + 13, 39, "WITH WEAVE TECHNOLOGY", fCaps, th.ti, 1, 0);
+    double tagX = 24 + titleWidth (0, 24) + 13;
+    const auto tag = [&] (const char* s)
+    {
+        text (tagX, 39, s, fCaps, th.ti, 1, 0);
+        double tw, tht;
+        g.measure (s, tw, tht);
+        tagX += tw / sc;
+    };
+    tag ("VAPOR");
+    vline (tagX + 4, 34, 44, th.ti, 0.5);
+    tagX += 9;
+    tag ("WEAVE TECHNOLOGY");
 
     const double wide = bank.ready ? kNoPill : 0;
     if (! bank.ready)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1 (2026-12-23)
+
+- The header now reads "Vapor | Weave technology": Vapor generates the programs, Weave moves between their takes. The sound is the same as in 2.0.0.
+
 ## 2.0.0 (2026-12-22)
 
 - **Sublime7 plays Vapor7 only.** The LiquidSonics captures are no longer read or offered: the welcome, the steps to add them and **Programs** in the gear menu are gone. Everything Sublime7 plays now comes with the installer.
