@@ -62,7 +62,6 @@ Section "-Documents" SecData
   File "${STAGE}\LICENSE.txt"
   File "${STAGE}\THIRD_PARTY_NOTICES.md"
   File /nonfatal "${STAGE}\Sublime7 Manual.pdf"
-  File "${STAGE}\Vapor7.irdata"
   WriteUninstaller "${DATA_DIR}\Uninstall Sublime7.exe"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "Sublime7"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayVersion" "${VERSION}"

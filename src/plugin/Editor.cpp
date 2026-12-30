@@ -131,7 +131,7 @@ void SublimeEditor::buildBank()
     bank.numCats = (int) catPtrs.size();
     bank.title = &ambience::sublimeTitle();
     bank.ready = proc.getShared().hasPrograms();
-    bank.canBuildPack = canBuildPack();
+    bank.wantsPack = wantsPack();
     bank.variant = 2;
     bank.numParams = 0;
     bank.numSets = 1;
@@ -357,13 +357,13 @@ void SublimeEditor::setupAction (int action)
     namespace A = ambience::SetupAction;
     if (action == A::kOpenWebsite) URL ("https://chmaha.github.io/sublime7/").launchInDefaultBrowser();
     else if (action == A::kOpenSource) URL ("https://github.com/chmaha/sublime7").launchInDefaultBrowser();
-    else if (action == A::kOpenReleases) URL ("https://github.com/chmaha/sublime7/releases").launchInDefaultBrowser();
-    else if (action == A::kBuildPack) showProblem (proc.getShared().buildPack());
-    else if (action == A::kStopPack) proc.getShared().getPackBuilder().stop();
+    else if (action == A::kOpenReleases) URL (PackDownload::kPage).launchInDefaultBrowser();
+    else if (action == A::kDownloadPack) proc.getShared().downloadPack();
+    else if (action == A::kStopDownload) proc.getShared().getDownload().stop();
     else if (action == A::kChooseData)
     {
         const auto downloads = File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads");
-        chooser = std::make_unique<FileChooser> ("Choose the Vapor7 data file or IR pack", downloads, "*.irdata;*.irpack");
+        chooser = std::make_unique<FileChooser> ("Choose the Vapor7 IR pack", downloads, "*.irpack;*.irdata");
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
                               [safe = Component::SafePointer<SublimeEditor> (this)] (const FileChooser& fc) {
             if (safe != nullptr && fc.getResult() != File()) safe->addFromFile (fc.getResult());
@@ -390,7 +390,7 @@ void SublimeEditor::presetAction (bool save)
     });
 }
 
-bool SublimeEditor::canBuildPack() const
+bool SublimeEditor::wantsPack() const
 {
     auto& shared = proc.getShared();
     const auto& vapor = shared.getVaporBank();
@@ -400,31 +400,31 @@ bool SublimeEditor::canBuildPack() const
 ambience::PackState SublimeEditor::packState() const
 {
     using P = ambience::PackState;
-    using Phase = PackBuilder::Phase;
-    auto& builder = proc.getShared().getPackBuilder();
+    using Phase = PackDownload::Phase;
+    auto& download = proc.getShared().getDownload();
     P s;
-    switch (builder.getPhase())
+    switch (download.getPhase())
     {
-        case Phase::Building: s.phase = P::kBuilding; break;
+        case Phase::Downloading: s.phase = P::kDownloading; break;
         case Phase::Checking: s.phase = P::kChecking; break;
         case Phase::Stopped: s.phase = P::kStopped; break;
         case Phase::Done: s.phase = P::kDone; break;
         case Phase::Failed: s.phase = P::kFailed; break;
         case Phase::Idle: break;
     }
-    s.done = builder.getDone();
-    s.total = builder.getTotal();
-    s.size = File::descriptionOfSizeInBytes (builder.getSize()).toStdString();
-    s.message = builder.getMessage().toStdString();
-    if (const int left = builder.getSecondsLeft(); left >= 0)
-        s.left = (left < 90 ? String ("about a minute left") : "about " + String ((left + 30) / 60) + " minutes left").toStdString();
-    if (const int left = builder.getSecondsLeft(); left >= 5400) s.left = ("about " + String (left / 3600.0, 1) + " hours left").toStdString();
-    if (const auto& vapor = proc.getShared().getVaporBank(); vapor != nullptr)
+    const auto done = download.getDone(), total = download.getTotal();
+    s.part = total > 0 ? (double) done / (double) total : 0.0;
+    s.amount = (String (done / 1000000) + " of " + String (total / 1000000) + " MB").toStdString();
+    s.message = download.getMessage().toStdString();
+    if (const int left = download.getSecondsLeft(); left >= 0)
+        s.left = (left < 60 ? String ("less than a minute left") : left < 90 ? String ("about a minute left")
+                  : left < 5400 ? "about " + String ((left + 30) / 60) + " minutes left" : "about " + String (left / 3600.0, 1) + " hours left").toStdString();
+    if (const auto& vapor = proc.getShared().getVaporBank(); proc.getShared().hasPrograms() && vapor != nullptr)
     {
         if (const auto pack = vapor->getPack()) s.file = pack->getFile().getFullPathName().toStdString();
         s.outdated = vapor->packIsOutdated();
     }
-    s.started = proc.getShared().canCarryOnPack();
+    s.started = PackDownload::unfinished (Shared::packTarget()).existsAsFile();
     return s;
 }
 
@@ -568,8 +568,16 @@ void SublimeEditor::timerCallback()
             if (meters[(size_t) m] < 1e-4f) meters[(size_t) m] = 0.0f;
         }
     }
-    if (proc.getShared().hasPrograms() != bank.ready || canBuildPack() != bank.canBuildPack)
+    if (proc.getShared().hasPrograms() != bank.ready || wantsPack() != bank.wantsPack)
+    {
+        if (proc.getShared().hasPrograms()) gui->closeSetup();
         refreshBank();
+    }
+    else if (! bank.ready && Time::getMillisecondCounter() - lookedAt > 2000)
+    {
+        proc.getShared().lookAgain();
+        lookedAt = Time::getMillisecondCounter();
+    }
     if (bank.numPrograms > 0)
     {
         const int idx = std::min (bank.numPrograms - 1, proc.getCurrentProgram());

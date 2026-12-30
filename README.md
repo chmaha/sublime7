@@ -8,7 +8,7 @@
 
 **Weave: convolution that is never the same twice.** Plain convolution freezes one moment of a reverb. Every program here has eight takes that differ slightly. Weave moves between them, early reflections and tail together, crossfading to a random one each second. Held notes gain a faint shimmer; level and tone stay put. Always on; Low CPU turns it off.
 
-Sublime7 plays 221 true stereo programs in eleven banks, from halls, plates, rooms and chambers to the second banks and Nonlin. They are **[Vapor7](https://chmaha.github.io/vapor/)**: modelled on the Bricasti M7, with the models fitted to measurements of existing captures. Every sample is generated when you choose a program; there are no recordings inside, and nothing else to download.
+Sublime7 plays 221 true stereo programs in eleven banks, from halls, plates, rooms and chambers to the second banks and Nonlin. They are **[Vapor7](https://chmaha.github.io/vapor/)**: modelled on the Bricasti M7, with the models fitted to measurements of existing captures. Every sample was generated; there are no recordings inside.
 
 Choosing a program sets the controls to its factory values, and you can reshape it from there:
 
@@ -36,17 +36,13 @@ The macOS and Windows installers are not signed by Apple or Microsoft, so the sy
 - **macOS:** if the installer is blocked, open *System Settings → Privacy & Security* and click **Open Anyway** next to the message about Sublime7, or clear the download flag in Terminal first: `xattr -d com.apple.quarantine ~/Downloads/Sublime7-*-macos.pkg`.
 - **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
 
-### Vapor7 IR pack (optional)
+### Vapor7
 
-Sublime7 generates each Vapor7 program when you choose it: the first take plays as soon as it is ready, the other seven follow in the background. **Vapor7 IR Pack** in the gear menu writes all 221 programs to one file (1.4 GB, 15 minutes or more), so they load faster. You can stop and carry on later. Or download the [finished pack](https://github.com/chmaha/vapor/releases/tag/vapor7-1.0) and drop it on the window.
+The programs come as one file, the Vapor7 IR pack (1.4 GB), so the installer stays small. The first time you open Sublime7, click **Download**: it fetches the file once, shows the progress, and starts to play as soon as it is there. You can stop and carry on later.
 
-The IR pack is worth having if:
+Or download the [IR pack](https://github.com/chmaha/vapor/releases/tag/vapor7-1.0) in your browser. Sublime7 finds it in Downloads, and you can also drop it on the window.
 
-- you browse a lot of programs and want each one to play sooner
-- your computer is slow, or busy when you change programs
-- your projects use many instances, so they open sooner
-
-If you mostly pick one program and stay with it, you can leave it out. The sound is the same either way.
+If you come from version 2.0 or older, Sublime7 keeps playing from the data file you already have. **Vapor7 IR Pack** in the gear menu downloads the pack, and programs load faster from then on. The sound is the same.
 
 ## Building from source
 
@@ -54,7 +50,7 @@ If you mostly pick one program and stay with it, you can leave it out. The sound
     cmake -S sublime7 -B sublime7/build -G Ninja -DCMAKE_BUILD_TYPE=Release
     cmake --build sublime7/build --target Sublime7_VST3 Sublime7_CLAP
 
-The installers put `resources/vapor/Vapor7.irdata` in the Sublime7 data folder (`~/.local/share/Sublime7` on Linux); copy it there after building. [NOTES.md](NOTES.md) covers the layout, the checks in `tools/DevMain.cpp` and the installer scripts. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+On Linux the build needs the libcurl headers; the plugin loads libcurl only for the download. [NOTES.md](NOTES.md) covers the layout, the checks in `tools/DevMain.cpp` and the installer scripts. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits and licence
 

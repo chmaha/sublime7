@@ -530,8 +530,6 @@ void SublimeProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
         {
-            if (pos->getIsPlaying())
-                shared->setPlaying();
             if (auto hostBpm = pos->getBpm())
                 if (*hostBpm > 1.0 && std::abs (*hostBpm - bpm.load()) > 0.01)
                 {
@@ -1580,6 +1578,7 @@ String SublimeProcessor::loadPreset (const File& file)
                                         : ", but the Vapor7 programs are missing.");
     return {};
 }
+
 
 AudioProcessorEditor* SublimeProcessor::createEditor()
 {

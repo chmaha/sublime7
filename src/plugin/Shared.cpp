@@ -80,7 +80,9 @@ File Shared::findVapor (const File& saved, const char* fileName, const char* var
     places.add (File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads"));
     for (const auto& place : places)
         if (const auto f = place.getChildFile (fileName); f.existsAsFile()) return f;
-    return {};
+    const File wanted = places.getLast().getChildFile (fileName);
+    const auto copies = places.getLast().findChildFiles (File::findFiles, false, wanted.getFileNameWithoutExtension() + "*(*)" + wanted.getFileExtension());
+    return copies.isEmpty() ? File() : copies.getFirst();
 }
 
 Shared::Shared()
@@ -99,12 +101,15 @@ bool Shared::loadVapor()
 {
     if (! vapor.getPrograms().empty()) return true;
     String error;
-    const auto bank = VaporBank::open (vaporFile, packFile, error);
-    if (bank != nullptr && bank->canGenerate() && bank->getPack() == nullptr && SystemStats::getEnvironmentVariable ("SUBLIME7_PACK", {}).isEmpty())
+    auto bank = VaporBank::open (vaporFile, packFile, error);
+    if ((bank == nullptr || bank->getPack() == nullptr) && SystemStats::getEnvironmentVariable ("SUBLIME7_PACK", {}).isEmpty())
         for (const auto& other : { packTarget(), findVapor ({}, "Vapor7.irpack", "SUBLIME7_PACK") })
         {
             String problem;
-            if (other == packFile || ! other.existsAsFile() || ! bank->usePack (VaporPack::open (other, problem))) continue;
+            if (other == packFile || ! other.existsAsFile()) continue;
+            if (bank == nullptr) bank = VaporBank::open ({}, other, problem);
+            else if (! bank->usePack (VaporPack::open (other, problem))) continue;
+            if (bank == nullptr) continue;
             packFile = other;
             remember ("packFile", other);
             break;
@@ -114,7 +119,7 @@ bool Shared::loadVapor()
         vapor.useVapor (bank);
         vaporBank = bank;
     }
-    else if (error.isEmpty()) error = "The Vapor7 data file, Vapor7.irdata, was not found.";
+    else if (error.isEmpty()) error = "Vapor7 is not on this computer yet.";
     std::lock_guard<std::mutex> lk (lock);
     vaporError = error;
     return bank != nullptr;
@@ -136,6 +141,7 @@ String Shared::getVaporError() const
 
 String Shared::addVapor (const File& file)
 {
+    std::lock_guard<std::mutex> one (adding);
     const bool isPack = file.hasFileExtension ("irpack");
     const char* const key = isPack ? "packFile" : "vaporFile";
     String error;
@@ -159,7 +165,6 @@ String Shared::addVapor (const File& file)
         return {};
     }
     remember (key, file);
-    if (! isPack) newDataWaiting = true;
     return file.getFileName() + " will be used the next time the host starts.";
 }
 
@@ -169,19 +174,16 @@ File Shared::packTarget()
     return env.isNotEmpty() ? File (env) : userFolder().getChildFile ("Vapor7.irpack");
 }
 
-String Shared::buildPack()
+void Shared::downloadPack()
 {
-    if (newDataWaiting) return "Restart the host first: the new Vapor7 data is used from then on.";
-    if (! hasPrograms()) return getVaporError();
-    if (! vaporBank->canGenerate()) return "The Vapor7 data file is needed to build the IR pack.";
-    packBuilder.start (vaporBank, packTarget());
-    return {};
+    download.start (packTarget(), [this] (const File& file) { return addVapor (file); });
 }
 
-bool Shared::canCarryOnPack() const
+void Shared::lookAgain()
 {
-    return vaporBank != nullptr && vaporBank->canGenerate() && ! packBuilder.isBusy()
-           && PackWriter::canCarryOn (packTarget(), vaporBank->packHeader (vaporBank->programNames().size()));
+    if (hasPrograms() || download.isBusy()) return;
+    for (const auto& [name, variable] : { std::pair { "Vapor7.irpack", "SUBLIME7_PACK" }, std::pair { "Vapor7.irdata", "SUBLIME7_VAPOR" } })
+        if (const auto found = findVapor ({}, name, variable); found != File() && addVapor (found).isEmpty()) return;
 }
 
 const FactorySettings* Shared::levelsFor (const Program& program) const

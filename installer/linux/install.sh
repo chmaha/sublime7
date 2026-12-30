@@ -65,7 +65,7 @@ mkdir -p "$vst3_dir" "$clap_dir" "$data_dir"
 rm -rf "$vst3_dir/Sublime7.vst3"
 cp -R "$here/Sublime7.vst3" "$vst3_dir/"
 cp "$here/Sublime7.clap" "$clap_dir/"
-for f in LICENSE.txt THIRD_PARTY_NOTICES.md "Sublime7 Manual.pdf" Vapor7.irdata; do
+for f in LICENSE.txt THIRD_PARTY_NOTICES.md "Sublime7 Manual.pdf"; do
     if [ -f "$here/$f" ]; then cp "$here/$f" "$data_dir/"; fi
 done
 

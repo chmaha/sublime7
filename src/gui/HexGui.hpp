@@ -37,12 +37,12 @@ public:
     int designHeight() const override { return expanded ? kExpandedH : kCollapsedH; }
     bool update (const GuiInput& in) override;
     void draw (Gfx& g, int width, int height) override;
-    bool wantsTimer() const override { return (tipId >= 0 && ! tipOn) || packOpen; }
+    bool wantsTimer() const override { return (tipId >= 0 && ! tipOn) || packOpen || setupOpen; }
     void openSetup() { setupOpen = true; }
     void closeSetup() { setupOpen = false; }
     bool setupShown() const { return setupOpen; }
     void openOptionsMenu();
-    bool offersPack() const { return bank.canBuildPack; }
+    bool offersPack() const { return bank.wantsPack; }
     void openAbout() { aboutOpen = true; }
     bool aboutShown() const { return aboutOpen; }
     void openPack() { packOpen = true; }
@@ -150,6 +150,7 @@ private:
     bool aboutOpen = false, packOpen = false;
     std::string packKey;
     void layoutPack();
+    void drawDownload (double x, double x1, double y);
     void drawPack();
     void drawHexTip();
     int tipId = -1, tipLast = -1;

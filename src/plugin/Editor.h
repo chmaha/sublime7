@@ -54,7 +54,7 @@ public:
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int x, int y) override;
     ambience::PackState packState() const override;
-    bool canBuildPack() const;
+    bool wantsPack() const;
     void showProblem (const juce::String& message);
     void addFromFile (const juce::File& f);
 
@@ -88,6 +88,7 @@ private:
     std::array<float, ambience::GuiMeters::kBase + ambience::GuiMeters::kNum> lastSeen {};
     bool lastLock = false, lastLight = false;
     int lastColour = 0;
+    juce::uint32 lookedAt = 0;
     double pixScale = 1.0;
     juce::LookAndFeel_V4 menuLook;
     std::unique_ptr<juce::FileChooser> chooser;

@@ -4,7 +4,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET 10.13 CACHE STRING "Minimum macOS version")
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "Runtime Library")
 
-project(SUBLIME7 VERSION 2.0.2 LANGUAGES C CXX)
+project(SUBLIME7 VERSION 2.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,6 +23,19 @@ else()
     set(SUBLIME7_ID com.github.chmaha.sublime7)
 endif()
 
+if(UNIX AND NOT APPLE)
+    set(SUBLIME7_JUCE "${CMAKE_CURRENT_SOURCE_DIR}/libs/JUCE")
+    set(SUBLIME7_JUCE_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/patches/juce-linux-normal-cursor.patch")
+    execute_process(COMMAND patch --binary -p1 -R -s -f --dry-run -i "${SUBLIME7_JUCE_PATCH}" WORKING_DIRECTORY "${SUBLIME7_JUCE}"
+                    RESULT_VARIABLE SUBLIME7_JUCE_DONE OUTPUT_QUIET ERROR_QUIET)
+    if(NOT SUBLIME7_JUCE_DONE EQUAL 0)
+        execute_process(COMMAND patch --binary -p1 -N -s -i "${SUBLIME7_JUCE_PATCH}" WORKING_DIRECTORY "${SUBLIME7_JUCE}"
+                        RESULT_VARIABLE SUBLIME7_JUCE_OK)
+        if(NOT SUBLIME7_JUCE_OK EQUAL 0)
+            message(FATAL_ERROR "Could not apply ${SUBLIME7_JUCE_PATCH}")
+        endif()
+    endif()
+endif()
 add_subdirectory(libs/JUCE)
 if(SUBLIME7_CLAP)
     set(SUBLIME7_CJE "${CMAKE_CURRENT_SOURCE_DIR}/libs/clap-juce-extensions")
@@ -81,7 +94,8 @@ add_custom_target(sublime_fonts DEPENDS ${SUBLIME_FONT_INCS})
 set(SUBLIME_DEFINITIONS
     SUBLIME7_VERSION="${PROJECT_VERSION}"
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
+    JUCE_USE_CURL=1
+    JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 if(APPLE)
@@ -93,6 +107,9 @@ endif()
 
 
 function(sublime_configure_target target)
+    get_target_property(own ${target} COMPILE_DEFINITIONS)
+    list(FILTER own EXCLUDE REGEX "^JUCE_USE_CURL=")
+    set_target_properties(${target} PROPERTIES COMPILE_DEFINITIONS "${own}")
     target_sources(${target} PRIVATE ${CONCERT7_SOURCES} ${SUBLIME_DSP_SOURCES} ${FFTCONVOLVER_SOURCES} ${GUI_SOURCES})
     add_dependencies(${target} sublime_fonts)
     target_include_directories(${target} PRIVATE

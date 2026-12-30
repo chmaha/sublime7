@@ -1,0 +1,26 @@
+diff --git a/modules/juce_gui_basics/native/juce_XWindowSystem_linux.cpp b/modules/juce_gui_basics/native/juce_XWindowSystem_linux.cpp
+index f2e0feace7..da7ed4717f 100644
+--- a/modules/juce_gui_basics/native/juce_XWindowSystem_linux.cpp
++++ b/modules/juce_gui_basics/native/juce_XWindowSystem_linux.cpp
+@@ -1573,6 +1573,8 @@ static int getAllEventsMask (bool ignoresMouseClicks)
+         return 0;
+     }
+ 
++    showCursor (windowH, None);
++
+     // Set window manager hints
+     if (auto wmHints = makeXFreePtr (X11Symbols::getInstance()->xAllocWMHints()))
+     {
+@@ -2484,7 +2486,11 @@ void XWindowSystem::showCursor (::Window windowH, Cursor cursorHandle) const
+     jassert (windowH != 0);
+ 
+     XWindowSystemUtilities::ScopedXLock xLock;
+-    X11Symbols::getInstance()->xDefineCursor (display, windowH, (Cursor) cursorHandle);
++    const auto arrow = cursorHandle == None ? X11Symbols::getInstance()->xCreateFontCursor (display, XC_left_ptr) : (Cursor) None;
++    X11Symbols::getInstance()->xDefineCursor (display, windowH, arrow != None ? arrow : (Cursor) cursorHandle);
++
++    if (arrow != None)
++        X11Symbols::getInstance()->xFreeCursor (display, arrow);
+ }
+ 
+ bool XWindowSystem::isKeyCurrentlyDown (int keyCode) const

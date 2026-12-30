@@ -11,6 +11,7 @@
 #include "dsp/ConvolutionEngine.h"
 #include "dsp/IRDesigner.h"
 #include "sublime/Library.h"
+#include "sublime/PackBuilder.h"
 #include "Processor.h"
 #include "Editor.h"
 #include <map>
@@ -2741,17 +2742,30 @@ int renewing (const File& folder)
 }
 }
 
-int cmdVaporGui (const File& outDir, double rate, int block, float shotScale)
+int cmdDownload (const File& outDir, double rate, int block, float shotScale)
 {
     MessageManager::getInstance();
     int failures = 0;
     auto fail = [&] (const String& m) { ++failures; std::cout << "FAIL " << m << std::endl; };
-    sublime::SublimeProcessor proc;
-    proc.setPlayConfigDetails (2, 2, rate, block);
-    proc.prepareToPlay (rate, block);
+    using Phase = sublime::PackDownload::Phase;
+    const auto address = SystemStats::getEnvironmentVariable ("SUBLIME7_PACK_URL", {});
+    const auto target = sublime::Shared::packTarget(), part = sublime::PackDownload::unfinished (target);
+    if (! address.startsWith ("http://127.0.0.1") || target.existsAsFile() || part.existsAsFile())
+    {
+        std::cout << "FAIL run tools/download_check.py" << std::endl;
+        return 1;
+    }
+    sublime::SublimeProcessor proc, second;
+    auto& shared = proc.getShared();
+    const bool withData = shared.hasPrograms();
+    for (auto* p : { &proc, &second })
+    {
+        p->setPlayConfigDetails (2, 2, rate, block);
+        p->prepareToPlay (rate, block);
+    }
     std::unique_ptr<sublime::SublimeEditor> ed (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
     auto& gui = ed->getGui();
-    auto& builder = proc.getShared().getPackBuilder();
+    auto& download = shared.getDownload();
     outDir.createDirectory();
     double clock = 100.0;
     auto click = [&] (double x, double y) {
@@ -2772,35 +2786,121 @@ int cmdVaporGui (const File& outDir, double rate, int block, float shotScale)
         FileOutputStream os (file);
         PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, shotScale), os);
     };
-    auto waitFor = [&] (std::function<bool()> ok) {
-        for (int i = 0; i < 600 && ! ok(); ++i) MessageManager::getInstance()->runDispatchLoopUntil (100);
-        if (! ok()) fail ("timed out");
+    auto waitFor = [&] (const String& what, std::function<bool()> ok) {
+        for (int i = 0; i < 3000 && ! ok(); ++i) { MessageManager::getInstance()->runDispatchLoopUntil (20); ed->tick(); }
+        if (! ok()) fail ("timed out: " + what);
     };
     ed->tick();
-    if (gui.setupShown()) fail ("the start screen opened although Vapor7 is there");
-    if (! gui.offersPack()) fail ("the gear menu does not offer the IR pack");
-    shot ("main");
-    gui.openAbout();
-    shot ("about");
-    click (814, 364);
-    gui.openPack();
-    shot ("pack-idle");
-    click (330, 364);
-    if (! builder.isBusy()) fail ("the button did not start the build");
-    waitFor ([&] { return builder.getDone() >= 1; });
-    shot ("pack-building");
-    click (330, 364);
-    waitFor ([&] { return ! builder.isBusy(); });
-    shot ("pack-stopped");
-    click (814, 364);
-    if (gui.packShown()) fail ("CLOSE did not close the panel");
-    sublime::PackWriter::unfinished (sublime::Shared::packTarget()).deleteFile();
-    const auto pack = proc.getShared().addVapor (sublime::Shared::findVapor ({}, "Vapor7.irpack", "VAPOR_REFERENCE_PACK"));
-    if (pack.isNotEmpty()) fail (pack);
-    gui.openPack();
-    shot ("pack-in-use");
-    std::cout << "vapor gui" << (failures == 0 ? " checks passed" : " checks failed") << std::endl;
+    if (gui.setupShown() == withData) fail ("start screen");
+    if (gui.offersPack() != withData) fail ("the gear menu and the pack");
+    if (withData) gui.openPack();
+    const String name = withData ? "pack" : "start";
+    const double y = withData ? 364 : 284;
+    shot (name + "-idle");
+    click (280, y);
+    waitFor ("first bytes", [&] { return part.getSize() > 0 && download.getDone() > 0; });
+    MessageManager::getInstance()->runDispatchLoopUntil (2500);
+    shot (name + "-downloading");
+    click (280, y);
+    waitFor ("stop", [&] { return ! download.isBusy(); });
+    const auto kept = part.getSize();
+    if (download.getPhase() != Phase::Stopped || kept <= 0 || target.existsAsFile()) fail ("stopping");
+    shot (name + "-stopped");
+    click (280, y);
+    waitFor ("the download", [&] { return download.getDone() > kept; });
+    waitFor ("the end", [&] { return ! download.isBusy(); });
+    std::cout << "stopped at " << kept << " bytes, finished with " << target.getSize() << ": " << download.getMessage() << std::endl;
+    if (download.getPhase() != Phase::Done || part.existsAsFile() || ! target.existsAsFile()) fail ("the download did not finish");
+    if (! shared.hasPrograms() || shared.getVaporBank()->getPack() == nullptr) { fail ("the pack is not in use"); return failures; }
+    for (int i = 0; i < 20; ++i) { MessageManager::getInstance()->runDispatchLoopUntil (50); ed->tick(); }
+    if (gui.setupShown()) fail ("the start screen stayed open");
+    for (auto* p : { &proc, &second })
+    {
+        p->waitUntilIdle (20000);
+        AudioBuffer<float> b (2, block);
+        MidiBuffer m;
+        float peak = 0.0f;
+        for (int i = 0; i < 200; ++i)
+        {
+            b.clear();
+            if (i == 100) b.setSample (0, 0, 1.0f);
+            p->processBlock (b, m);
+            if (i > 101) peak = std::max (peak, b.getMagnitude (0, block));
+        }
+        std::cout << "after the download: " << p->getPresetId() << ", " << p->getNumPrograms() << " programs, reverb " << peak << std::endl;
+        if (p->getNumPrograms() != 221 || peak < 1e-5f) fail ("an open instance stayed silent");
+    }
+    if (withData) gui.openPack();
+    shot (name + "-done");
+    std::cout << "download" << (failures == 0 ? " checks passed" : " checks failed") << std::endl;
     return failures == 0 ? 0 : 1;
+}
+
+int cmdDownloadFails()
+{
+    int failures = 0;
+    using Phase = sublime::PackDownload::Phase;
+    const auto target = sublime::Shared::packTarget();
+    sublime::PackDownload download;
+    download.start (target, [] (const File&) { return String ("should not get here"); });
+    for (int i = 0; i < 1500 && download.isBusy(); ++i) Thread::sleep (20);
+    std::cout << download.getMessage() << std::endl;
+    if (download.isBusy() || download.getPhase() != Phase::Failed || download.getMessage().isEmpty() || target.existsAsFile()) { ++failures; std::cout << "FAIL a bad download was taken" << std::endl; }
+    std::cout << "unfinished file " << (sublime::PackDownload::unfinished (target).existsAsFile() ? "kept" : "gone") << std::endl;
+    return failures;
+}
+
+int cmdCursor (const String& hostWindow)
+{
+    MessageManager::getInstance();
+    sublime::SublimeProcessor proc;
+    std::unique_ptr<AudioProcessorEditor> ed (proc.createEditor());
+    ed->setTopLeftPosition (50, 100);
+    ed->addToDesktop (0, reinterpret_cast<void*> ((pointer_sized_int) hostWindow.getLargeIntValue()));
+    ed->setVisible (true);
+    MessageManager::getInstance()->runDispatchLoopUntil (30000);
+    return 0;
+}
+
+int cmdDownloadTry()
+{
+    const auto target = sublime::Shared::packTarget();
+    sublime::PackDownload download;
+    download.start (target, [] (const File&) { return String(); });
+    for (int i = 0; i < 1500 && download.isBusy() && download.getDone() < 5000000; ++i) Thread::sleep (20);
+    download.stop();
+    while (download.isBusy()) Thread::sleep (20);
+    const auto part = sublime::PackDownload::unfinished (target);
+    char start[9] {};
+    FileInputStream (part).read (start, 8);
+    std::cout << part.getSize() << " of " << download.getTotal() << " bytes, starts with " << start << " " << download.getMessage() << std::endl;
+    const bool ok = part.getSize() >= 5000000 && String (start) == "IRPACK01" && download.getPhase() == sublime::PackDownload::Phase::Stopped;
+    part.deleteFile();
+    std::cout << "GitHub download" << (ok ? " works" : " FAILED") << std::endl;
+    return ok ? 0 : 1;
+}
+
+int cmdFinds (const File& pack)
+{
+    MessageManager::getInstance();
+    int failures = 0;
+    sublime::SublimeProcessor proc;
+    std::unique_ptr<sublime::SublimeEditor> ed (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
+    auto wait = [&] (int ticks) { for (int i = 0; i < ticks; ++i) { MessageManager::getInstance()->runDispatchLoopUntil (50); ed->tick(); } };
+    const auto downloads = File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads");
+    downloads.createDirectory();
+    const auto file = downloads.getChildFile ("Vapor7(1).irpack");
+    if (proc.getShared().hasPrograms() || file.exists()) { std::cout << "FAIL needs an empty home folder" << std::endl; return 1; }
+    file.replaceWithText ("half a file");
+    wait (60);
+    if (proc.getShared().hasPrograms()) { ++failures; std::cout << "FAIL an unfinished file was taken" << std::endl; }
+    file.deleteFile();
+    pack.createSymbolicLink (file, true);
+    wait (60);
+    if (! proc.getShared().hasPrograms() || ed->getGui().setupShown()) { ++failures; std::cout << "FAIL the pack in Downloads was not found" << std::endl; }
+    if (! sublime::Shared().hasPrograms()) { ++failures; std::cout << "FAIL the pack was not remembered" << std::endl; }
+    std::cout << "Downloads" << (failures == 0 ? " checks passed" : " checks failed") << std::endl;
+    return failures;
 }
 
 int cmdVapor (const String& part, double rate, int block, int step, int from, const File& table, bool record)
@@ -2811,7 +2911,7 @@ int cmdVapor (const String& part, double rate, int block, int step, int from, co
                        : part == "damaged" ? vaporcheck::damaged() : part == "pack" ? vaporcheck::packReading()
                        : part == "build" ? vaporcheck::packBuilding (File::getCurrentWorkingDirectory())
                        : part == "renew" ? vaporcheck::renewing (File::getCurrentWorkingDirectory()) : -1;
-    if (failures < 0) { std::cout << "vapor levels [--record] | play | offline | sessions | damaged | pack | build | renew | gui" << std::endl; return 1; }
+    if (failures < 0) { std::cout << "vapor levels [--record] | play | offline | sessions | damaged | pack | build | renew" << std::endl; return 1; }
     std::cout << "vapor " << part << (failures == 0 ? " checks passed" : " checks failed") << std::endl;
     return failures == 0 ? 0 : 1;
 }
@@ -2835,7 +2935,11 @@ int main (int argc, char* argv[])
     if (cmd == "sursweep") return cmdSurAll (rate, opt ("--block", "512").getIntValue(), args.contains ("--quick"));
     if (cmd == "menu") return cmdMenu (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/menu")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "weave") return cmdWeave();
-    if (cmd == "vapor" && args.size() > 1 && args[1] == "gui") return cmdVaporGui (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/vapor")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue());
+    if (cmd == "download") return cmdDownload (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/download")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue());
+    if (cmd == "download-fails") return cmdDownloadFails();
+    if (cmd == "download-try") return cmdDownloadTry();
+    if (cmd == "cursor" && args.size() > 1) return cmdCursor (args[1]);
+    if (cmd == "finds" && args.size() > 1) return cmdFinds (File (args[1]));
     if (cmd == "vapor") return cmdVapor (args.size() > 1 ? args[1] : String(), rate, opt ("--block", "512").getIntValue(), std::max (1, opt ("--step", "1").getIntValue()), opt ("--from", "0").getIntValue(),
                                            File::getCurrentWorkingDirectory().getChildFile (opt ("--table", "tools/levels.tsv")), args.contains ("--record"));
     if (cmd == "eq") return cmdEq();

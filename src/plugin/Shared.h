@@ -8,7 +8,7 @@
 #include <mutex>
 #include "Parameters.h"
 #include "sublime/Library.h"
-#include "sublime/PackBuilder.h"
+#include "sublime/PackDownload.h"
 
 namespace sublime
 {
@@ -25,11 +25,10 @@ public:
     juce::String addVapor (const juce::File& file);
     juce::String getVaporError() const;
     const std::shared_ptr<VaporBank>& getVaporBank() const { return vaporBank; }
-    PackBuilder& getPackBuilder() { return packBuilder; }
-    juce::String buildPack();
+    PackDownload& getDownload() { return download; }
+    void downloadPack();
     static juce::File packTarget();
-    bool canCarryOnPack() const;
-    void setPlaying() { if (packBuilder.isBusy()) packBuilder.setPlaying(); }
+    void lookAgain();
     const FactorySettings* levelsFor (const Program& program) const;
     const Library& getLibrary() const { return hasPrograms() ? vapor : none; }
     juce::String getDefaultProgramId() const;
@@ -55,13 +54,13 @@ private:
     Library none, vapor;
     juce::File vaporFile, packFile;
     std::shared_ptr<VaporBank> vaporBank;
-    std::atomic<bool> newDataWaiting { false };
     juce::String vaporError;
     std::atomic<bool> ready { false }, lightTheme { false }, wetByDefault { false };
     std::atomic<int> colour { 0 };
     bool levelsOn = true;
-    PackBuilder packBuilder;
     std::unique_ptr<juce::PropertiesFile> settings;
     mutable std::mutex lock;
+    std::mutex adding;
+    PackDownload download;
 };
 }

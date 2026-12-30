@@ -45,18 +45,19 @@ struct Bank
     int numSets;
     const char* const* setNames;
     const int* catSet;
-    bool ready, canBuildPack;
+    bool ready, wantsPack;
 };
 
-namespace SetupAction { enum { kChooseData, kOpenReleases, kOpenWebsite, kOpenSource, kBuildPack, kStopPack }; }
+namespace SetupAction { enum { kChooseData, kOpenReleases, kOpenWebsite, kOpenSource, kDownloadPack, kStopDownload }; }
 
 struct PackState
 {
-    enum { kIdle, kBuilding, kChecking, kStopped, kDone, kFailed };
+    enum { kIdle, kDownloading, kChecking, kStopped, kDone, kFailed };
     int phase = kIdle;
-    int done = 0, total = 0;
-    std::string size, left, message, file;
+    double part = 0;
+    std::string amount, left, message, file;
     bool started = false, outdated = false;
+    bool busy() const { return phase == kDownloading || phase == kChecking; }
 };
 
 struct MenuItem

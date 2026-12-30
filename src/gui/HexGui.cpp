@@ -390,11 +390,11 @@ bool HexGui::update (const GuiInput& in)
     if (dropdown) { hits.clear(); knobs.clear(); sliders.clear(); layoutDropdown(); }
     if (setupOpen) { hits.clear(); knobs.clear(); sliders.clear(); layoutSetup(); }
     if (aboutOpen) { hits.clear(); knobs.clear(); sliders.clear(); layoutAbout(); }
-    if (packOpen)
+    if (packOpen) { hits.clear(); knobs.clear(); sliders.clear(); layoutPack(); }
+    if (packOpen || setupOpen)
     {
-        hits.clear(); knobs.clear(); sliders.clear(); layoutPack();
         const auto st = host.packState();
-        const std::string key = std::to_string (st.phase) + "/" + std::to_string (st.done) + "/" + st.size + "/" + st.left + "/" + st.message;
+        const std::string key = std::to_string (st.phase) + "/" + st.amount + "/" + st.left + "/" + st.message + "/" + st.file;
         if (key != packKey) { packKey = key; changed = true; }
     }
 
@@ -452,14 +452,17 @@ bool HexGui::update (const GuiInput& in)
         }
         if (packOpen)
         {
-            if (hot == 971) host.setupAction (SetupAction::kBuildPack);
-            else if (hot == 972) host.setupAction (SetupAction::kStopPack);
+            if (hot == 971) host.setupAction (SetupAction::kDownloadPack);
+            else if (hot == 972) host.setupAction (SetupAction::kStopDownload);
+            else if (hot == 952) host.setupAction (SetupAction::kOpenReleases);
             else if (hot == 970 || ! (mx >= kSetupX0 && mx < kSetupX1 && my >= kSetupY0 && my < kSetupY1)) packOpen = false;
             return true;
         }
         if (setupOpen)
         {
             if (hot == 951) host.setupAction (SetupAction::kChooseData);
+            else if (hot == 971) host.setupAction (SetupAction::kDownloadPack);
+            else if (hot == 972) host.setupAction (SetupAction::kStopDownload);
             else if (hot == 952) host.setupAction (SetupAction::kOpenReleases);
             else if (hot == 950 || ! (mx >= kSetupX0 && mx < kSetupX1 && my >= kMissingY0 && my < kMissingY1)) setupOpen = false;
             return true;
@@ -838,7 +841,7 @@ std::string HexGui::tipFor (int id) const
         case 312: return "Choose a category";
         case 313: case 314: return "Previous / next program";
         case 315: return "Choose a program";
-        case 901: return "Sublime7 has no programs yet: add the Vapor7 data file";
+        case 901: return "Sublime7 has no programs yet: get Vapor7";
         case 920: return lock ? "Mix locked: program changes keep Mix and Output" : "Lock Mix: keep Mix and Output when changing program";
         default: return "";
     }
@@ -849,8 +852,14 @@ std::string HexGui::tipFor (int id) const
 void HexGui::layoutSetup()
 {
     const double x = kSetupX0 + 32, y0 = kMissingY1 - 50, y1 = kMissingY1 - 22;
-    hits.push_back ({ x, y0, x + 140, y1, 951 });
-    hits.push_back ({ x + 150, y0, x + 290, y1, 952 });
+    const auto st = host.packState();
+    if (st.phase == PackState::kDownloading) hits.push_back ({ x, y0, x + 170, y1, 972 });
+    if (! st.busy())
+    {
+        hits.push_back ({ x, y0, x + 170, y1, 971 });
+        hits.push_back ({ x + 180, y0, x + 310, y1, 951 });
+        hits.push_back ({ x + 320, y0, x + 450, y1, 952 });
+    }
     hits.push_back ({ kSetupX1 - 122, y0, kSetupX1 - 32, y1, 950 });
 }
 
@@ -876,18 +885,41 @@ double HexGui::wrapText (double x, double y, double width, const std::string& s,
     return y;
 }
 
+void HexGui::drawDownload (double x, double x1, double y)
+{
+    const auto st = host.packState();
+    if (st.busy() || st.phase == PackState::kStopped)
+    {
+        const double f = st.phase == PackState::kChecking ? 1.0 : clampd (st.part, 0, 1);
+        roundRect (x, y - 4, x1, y + 4, 4, pal.mark, 1);
+        if (f > 0) roundRect (x, y - 4, x + std::max (8.0, (x1 - x) * f), y + 4, 4, th.ac, 1);
+        const std::string now = st.phase == PackState::kChecking ? "Checking the file ..." : st.phase == PackState::kStopped ? "Stopped at " + st.amount
+                                : st.amount + (st.left.empty() ? "" : ", " + st.left);
+        text (x, y + 24, now, fUi, th.t1, 1, 0);
+    }
+    else if (st.phase == PackState::kFailed) wrapText (x, y, x1 - x, st.message, fUi, th.ac, 20);
+}
+
 void HexGui::drawSetup()
 {
     fillRect (0, 0, kW, designHeight(), { 0, 0, 0 }, 0.55);
     roundRect (kSetupX0 - 1, kMissingY0 - 1, kSetupX1 + 1, kMissingY1 + 1, 11, th.pe, 1);
     roundRect (kSetupX0, kMissingY0, kSetupX1, kMissingY1, 10, mulc (th.pn, 1.05), 1);
+    const auto st = host.packState();
     const double x = kSetupX0 + 32, x1 = kSetupX1 - 32, y0 = kMissingY1 - 50, y1 = kMissingY1 - 22;
-    text (x, kMissingY0 + 34, "SUBLIME7 HAS NO PROGRAMS TO PLAY", fCaps, th.ac, 1, 0);
-    const double y = wrapText (x, kMissingY0 + 62, x1 - x, host.setupProblem(), fUi, th.t1, 20);
-    wrapText (x, y + 8, x1 - x, "The installer puts Vapor7.irdata in place: install Sublime7 again to restore it, or choose the file here. You can also drop it, or a Vapor7 IR pack, on this window. Until then you hear the dry signal only.", fUi, th.t3, 20);
-    drawButton (x, y0, x + 140, y1, "CHOOSE FILE", true, hot == 951);
-    drawButton (x + 150, y0, x + 290, y1, "GET SUBLIME7", false, hot == 952);
-    drawButton (kSetupX1 - 122, y0, x1, y1, "LATER", false, hot == 950);
+    text (x, kMissingY0 + 34, "GET VAPOR7", fCaps, th.ac, 1, 0);
+    double y = wrapText (x, kMissingY0 + 62, x1 - x, host.setupProblem() + " Sublime7 needs it once: 221 programs with eight takes each, 1.4 GB. Until then you hear the dry signal only.", fUi, th.t1, 20);
+    if (st.busy()) wrapText (x, y + 4, x1 - x, "You can close this window: the download carries on while the host is open.", fUi, th.t3, 20);
+    else if (st.phase == PackState::kIdle) wrapText (x, y + 4, x1 - x, "If you download it in your browser, Sublime7 finds it in Downloads. You can also drop the file on this window.", fUi, th.t3, 20);
+    drawDownload (x, x1, kMissingY0 + 138);
+    if (st.phase == PackState::kDownloading) drawButton (x, y0, x + 170, y1, "STOP", false, hot == 972);
+    if (! st.busy())
+    {
+        drawButton (x, y0, x + 170, y1, st.started ? "CARRY ON" : "DOWNLOAD", true, hot == 971);
+        drawButton (x + 180, y0, x + 310, y1, "CHOOSE FILE", false, hot == 951);
+        drawButton (x + 320, y0, x + 450, y1, "IN BROWSER", false, hot == 952);
+    }
+    drawButton (kSetupX1 - 122, y0, x1, y1, st.busy() ? "CLOSE" : "LATER", false, hot == 950);
 }
 
 // Vapor7 IR pack
@@ -895,38 +927,37 @@ void HexGui::drawSetup()
 void HexGui::layoutPack()
 {
     const auto st = host.packState();
-    const double y0 = kSetupY1 - 46, y1 = kSetupY1 - 18;
-    if (st.phase == PackState::kBuilding) hits.push_back ({ kSetupX0 + 32, y0, kSetupX0 + 192, y1, 972 });
-    else if (st.phase != PackState::kChecking && st.file.empty()) hits.push_back ({ kSetupX0 + 32, y0, kSetupX0 + 192, y1, 971 });
+    const double x = kSetupX0 + 32, y0 = kSetupY1 - 46, y1 = kSetupY1 - 18;
+    if (st.phase == PackState::kDownloading) hits.push_back ({ x, y0, x + 170, y1, 972 });
+    else if (! st.busy() && st.file.empty())
+    {
+        hits.push_back ({ x, y0, x + 170, y1, 971 });
+        hits.push_back ({ x + 180, y0, x + 310, y1, 952 });
+    }
     hits.push_back ({ kSetupX1 - 122, y0, kSetupX1 - 32, y1, 970 });
 }
 
 void HexGui::drawPack()
 {
     const auto st = host.packState();
-    const bool busy = st.phase == PackState::kBuilding, checking = st.phase == PackState::kChecking;
     fillRect (0, 0, kW, designHeight(), { 0, 0, 0 }, 0.55);
     roundRect (kSetupX0 - 1, kSetupY0 - 1, kSetupX1 + 1, kSetupY1 + 1, 11, th.pe, 1);
     roundRect (kSetupX0, kSetupY0, kSetupX1, kSetupY1, 10, mulc (th.pn, 1.05), 1);
     const double x = kSetupX0 + 32, x1 = kSetupX1 - 32, y0 = kSetupY1 - 46, y1 = kSetupY1 - 18;
     text (x, kSetupY0 + 34, "VAPOR7 IR PACK", fCaps, th.ac, 1, 0);
-    double y = wrapText (x, kSetupY0 + 62, x1 - x, "Sublime7 generates each Vapor7 program when you choose it, so you do not need the IR pack. "
-                         "With it, programs load faster, at every sample rate.", fUi, th.t1, 20);
-    wrapText (x, y + 6, x1 - x, "All 221 programs with eight takes each: 1.4 GB, 15 minutes or more. You can keep playing while it is built, stop at any time and carry on later.", fUi, th.t3, 20);
+    const double y = wrapText (x, kSetupY0 + 62, x1 - x, "All 221 programs with eight takes each, ready made. Every program loads fast, at every sample rate, and sounds the same as before.", fUi, th.t1, 20);
+    if (st.file.empty())
+        wrapText (x, y + 6, x1 - x, "Until you have it, Sublime7 generates each program from the older data file, which takes longer. The download is 1.4 GB. You can keep playing, stop at any time and carry on later.", fUi, th.t3, 20);
     const double sy = kSetupY0 + 200;
-    if (busy || checking || (st.phase == PackState::kStopped && st.total > 0 && st.file.empty()))
+    if (! st.file.empty()) wrapText (x, sy, x1 - x, "In use: " + st.file, fUi, th.t1, 20);
+    else if (st.phase == PackState::kIdle && st.outdated) wrapText (x, sy, x1 - x, "Your IR pack was made from other Vapor7 data, so it is not used. Download it again for faster loading.", fUi, th.ac, 20);
+    else drawDownload (x, x1, sy);
+    if (st.phase == PackState::kDownloading) drawButton (x, y0, x + 170, y1, "STOP", false, hot == 972);
+    else if (! st.busy() && st.file.empty())
     {
-        const double f = checking ? 1.0 : st.total > 0 ? (double) st.done / st.total : 0.0;
-        roundRect (x, sy - 4, x1, sy + 4, 4, pal.mark, 1);
-        if (f > 0) roundRect (x, sy - 4, x + std::max (8.0, (x1 - x) * f), sy + 4, 4, th.ac, 1);
-        const std::string count = std::to_string (st.done) + " of " + std::to_string (st.total) + " programs, " + st.size;
-        text (x, sy + 24, checking ? "Checking the finished IR pack ..." : busy ? count + (st.left.empty() ? "" : ", " + st.left) : "Stopped at " + count, fUi, th.t1, 1, 0);
+        drawButton (x, y0, x + 170, y1, st.started ? "CARRY ON" : "DOWNLOAD", true, hot == 971);
+        drawButton (x + 180, y0, x + 310, y1, "IN BROWSER", false, hot == 952);
     }
-    else if (st.phase == PackState::kFailed && st.file.empty()) wrapText (x, sy, x1 - x, st.message, fUi, th.ac, 20);
-    else if (! st.file.empty()) wrapText (x, sy, x1 - x, "In use: " + st.file, fUi, th.t1, 20);
-    else if (st.outdated) wrapText (x, sy, x1 - x, "Your IR pack was made from other Vapor7 data, so it is not used. Build it again for faster loading.", fUi, th.ac, 20);
-    if (busy) drawButton (x, y0, x + 160, y1, "STOP", false, hot == 972);
-    else if (! checking && st.file.empty()) drawButton (x, y0, x + 160, y1, st.started ? "CARRY ON" : "BUILD IR PACK", true, hot == 971);
     drawButton (kSetupX1 - 122, y0, x1, y1, "CLOSE", false, hot == 970);
 }
 
@@ -1337,7 +1368,7 @@ void HexGui::drawFlow()
         roundRect (kPillX0, 16, kPillX0 + 108, 40, 12, hot == 901 ? pal.hdrPillHot : pal.hdrPill, 1);
         line (kPillX0 + 10, 28, kPillX0 + 18, 28, 1.6, th.t3, 1);
         line (kPillX0 + 14, 24, kPillX0 + 14, 32, 1.6, th.t3, 1);
-        text (kPillX0 + 26, 28, "ADD VAPOR7", fCaps, th.t3, 1, 0);
+        text (kPillX0 + 26, 28, "GET VAPOR7", fCaps, th.t3, 1, 0);
     }
     drawGear (kGearX, 28, hot == 6100);
     drawTray (kSaveX + wide, 28, true, hot == 6101);

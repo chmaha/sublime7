@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0 (2026-12-30)
+
+- **Vapor7 now comes as the IR pack**, so programs load faster. The installer no longer holds the programs: the first time you open Sublime7 it offers to download the pack (1.4 GB, once). You can stop and carry on later, choose the file yourself, or download it in your browser: Sublime7 finds it in Downloads.
+- If you already have Sublime7, it keeps playing from the data file you have. **Vapor7 IR Pack** in the gear menu now downloads the pack instead of building it.
+- Fixed: on Linux, the mouse pointer could keep the host's shape inside the window, such as REAPER's trim or fade cursor.
+
 ## 2.0.2 (2026-12-30)
 
 - Fixed: in REAPER, the VST3 version could freeze for several seconds each time it was added or a project was opened while the audio device was closed or missing. The CLAP version was not affected there.
