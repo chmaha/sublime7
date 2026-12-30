@@ -421,7 +421,7 @@ void SublimeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     rebuildRequested = false;
     lastRequestMs = Time::getMillisecondCounterHiRes();
-    if (shared->hasPrograms() && ! isNonRealtime())
+    if (shared->hasPrograms())
     {
         rebuildRequested = true;
         builder->trigger();

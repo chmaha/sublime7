@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.2 (2026-12-30)
+
+- Fixed: in REAPER, the VST3 version could freeze for several seconds each time it was added or a project was opened while the audio device was closed or missing. The CLAP version was not affected there.
+
 ## 2.0.1 (2026-12-23)
 
 - The header now reads "Vapor | Weave technology": Vapor generates the programs, Weave moves between their takes. The sound is the same as in 2.0.0.

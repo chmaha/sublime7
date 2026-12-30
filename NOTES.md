@@ -26,7 +26,7 @@ Free, GPL-3.0-or-later true stereo convolution reverb: Concert7's DSP, the Subli
 
 Without either file `getLibrary()` is empty, only the dry signal plays and the window opens with a screen to choose the file. A build then sets `waitingForPrograms`; the Builder thread sees the programs arrive and `startPrograms()` loads the saved program, or the default one (Amsterdam Hall), in every open instance.
 
-A program is first built from take 1; the takes follow (`interimBuild`), and an offline bounce waits for them. `prepareToPlay` does not wait for generation except offline.
+A program is first built from take 1; the takes follow (`interimBuild`), and an offline bounce waits for them. `prepareToPlay` never waits for generation, not even offline: REAPER sets VST3 plugins offline while its audio device is closed, and the window would freeze.
 
 ## Installers
 
