@@ -15,8 +15,8 @@ public:
     enum class Phase { Idle, Downloading, Checking, Stopped, Done, Failed };
     using Finished = std::function<juce::String (const juce::File&)>;
 
-    static constexpr const char* kPage = "https://github.com/chmaha/vapor/releases/tag/vapor7-1.0";
-    static constexpr const char* kFile = "https://github.com/chmaha/vapor/releases/download/vapor7-1.0/Vapor7.irpack";
+    static constexpr const char* kPage = "https://github.com/chmaha/sublime7/releases/tag/vapor7-1.0";
+    static constexpr const char* kFile = "https://github.com/chmaha/sublime7/releases/download/vapor7-1.0/Vapor7.irpack";
     static constexpr juce::int64 kUsualBytes = 1351758281;
 
     PackDownload() : Thread ("Sublime7 download") {}

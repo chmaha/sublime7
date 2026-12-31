@@ -8,7 +8,7 @@
 
 **Weave: convolution that is never the same twice.** Plain convolution freezes one moment of a reverb. Every program here has eight takes that differ slightly. Weave moves between them, early reflections and tail together, crossfading to a random one each second. Held notes gain a faint shimmer; level and tone stay put. Always on; Low CPU turns it off.
 
-Sublime7 plays 221 true stereo programs in eleven banks, from halls, plates, rooms and chambers to the second banks and Nonlin. They are **[Vapor7](https://chmaha.github.io/vapor/)**: modelled on the Bricasti M7, with the models fitted to measurements of existing captures. Every sample was generated; there are no recordings inside.
+Sublime7 plays 221 true stereo programs in eleven banks, from halls, plates, rooms and chambers to the second banks and Nonlin. They are **Vapor7**: modelled on the Bricasti M7, with the models fitted to measurements of existing captures. Every sample was generated; there are no recordings inside.
 
 Choosing a program sets the controls to its factory values, and you can reshape it from there:
 
@@ -40,9 +40,11 @@ The macOS and Windows installers are not signed by Apple or Microsoft, so the sy
 
 The programs come as one file, the Vapor7 IR pack (1.4 GB), so the installer stays small. The first time you open Sublime7, click **Download**: it fetches the file once, shows the progress, and starts to play as soon as it is there. You can stop and carry on later.
 
-Or download the [IR pack](https://github.com/chmaha/vapor/releases/tag/vapor7-1.0) in your browser. Sublime7 finds it in Downloads, and you can also drop it on the window.
+Or download the [IR pack](https://github.com/chmaha/sublime7/releases/tag/vapor7-1.0) in your browser. Sublime7 finds it in Downloads, and you can also drop it on the window.
 
 If you come from version 2.0 or older, Sublime7 keeps playing from the data file you already have. **Vapor7 IR Pack** in the gear menu downloads the pack, and programs load faster from then on. The sound is the same.
+
+For other convolution reverbs, the same [page](https://github.com/chmaha/sublime7/releases/tag/vapor7-1.0) has all 221 programs as true stereo and mono to stereo files, in FLAC and WAV.
 
 ## Building from source
 
@@ -56,7 +58,7 @@ On Linux the build needs the libcurl headers; the plugin loads libcurl only for 
 
 Sublime7 is created and developed by chmaha, with contributions from [pschopen](https://github.com/pschopen). It is free software under the GNU General Public License, version 3 or later ([LICENSE](LICENSE)).
 
-- The interface, Weave, [Vapor](https://github.com/chmaha/vapor), surround, the ducker and the Master Equaliser are by chmaha.
+- The interface, Weave, Vapor, surround, the ducker and the Master Equaliser are by chmaha.
 - The convolution engine, decay rebuilding, roll-offs and delay are based on [Concert7](https://github.com/pschopen/concert7) by pschopen (GPL-3.0-or-later).
 - Vapor7 is modelled on the Bricasti M7 and fitted to measurements of existing captures. It holds no recordings, and Bricasti Design has no part in it: Sublime7 is not affiliated with or endorsed by Bricasti.
 - FFTConvolver and AudioFFT (HiFi-LoFi, MIT), JUCE 8, clap-juce-extensions and the CLAP SDK, stb_truetype, the Fira Sans, Doto, Liberation Sans and League Spartan fonts, and Radix Colors (MIT). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

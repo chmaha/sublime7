@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.3 (2026-12-31)
+
+- Vapor7 is now downloaded from the Sublime7 page on GitHub. If you already have it, nothing changes.
+
 ## 2.1.2 (2026-12-31)
 
 - Fixed: if audio stopped during a program change, no other program was loaded until it ran again.
