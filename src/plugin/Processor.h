@@ -229,6 +229,7 @@ private:
     std::vector<std::shared_ptr<concert7::SourceIR>> recentSources;
     std::vector<RecentBuild> recentBuilds;
     static constexpr size_t kRecentSources = 3, kRecentBuilds = 2;
+    static constexpr double kStalledMs = 400.0;
     concert7::DesignParams lastBuiltParams;
     juce::String lastBuiltSource, lastBuiltPattern;
     double lastBuiltRate = 0.0;

@@ -2027,6 +2027,74 @@ int cmdHandover (const String& id)
     return 0;
 }
 
+int cmdStopped (double rate, int block, const String& layouts)
+{
+    int failures = 0;
+    auto check = [&] (bool ok, const String& m) { if (! ok) ++failures; std::cout << (ok ? "ok   " : "FAIL ") << m << std::endl; };
+    for (const bool surround : { false, true })
+    {
+        if (layouts.isNotEmpty() && layouts != (surround ? "surround" : "stereo")) continue;
+        const String where = surround ? "7.1.4: " : "stereo: ";
+        sublime::SublimeProcessor proc;
+        if (surround)
+        {
+            auto layout = proc.getBusesLayout();
+            layout.inputBuses.getReference (0) = AudioChannelSet::create7point1point4();
+            layout.outputBuses.getReference (0) = AudioChannelSet::create7point1point4();
+            if (! proc.setBusesLayout (layout)) { check (false, where + "layout refused"); continue; }
+            proc.setRateAndBufferSizeDetails (rate, block);
+        }
+        else
+            proc.setPlayConfigDetails (2, 2, rate, block);
+        proc.prepareToPlay (rate, block);
+        settle (proc, block, rate);
+        const auto& programs = proc.library().getPrograms();
+        check (programs.size() > 8, where + "programs found");
+        if (programs.size() <= 8) return failures;
+        AudioBuffer<float> buf (std::max (proc.getTotalNumInputChannels(), proc.getTotalNumOutputChannels()), block);
+        MidiBuffer midi;
+        const int step = (int) programs.size() / 8;
+        auto wait = [&] (const String& name) {
+            const auto start = Time::getMillisecondCounter();
+            while (Time::getMillisecondCounter() - start < 8000)
+            {
+                MessageManager::getInstance()->runDispatchLoopUntil (5);
+                if (proc.getStatus().presetName == name) return (int) (Time::getMillisecondCounter() - start);
+            }
+            return -1;
+        };
+        for (int round = 0; round < 3; ++round)
+        {
+            auto pick = [&] (int k) -> const auto& { return programs[(size_t) (((round * 3 + k) % 8) * step)]; };
+            proc.selectPreset (pick (1).id, true);
+            wait (pick (1).name);
+            proc.waitUntilIdle (20000);
+            buf.clear();
+            proc.processBlock (buf, midi);
+            proc.selectPreset (pick (2).id, true);
+            check (wait (pick (2).name) >= 0, where + "first program after the stop: " + pick (2).name);
+            Thread::sleep (300);
+            for (int k : { 3, 4, 1 })
+            {
+                proc.selectPreset (pick (k).id, true);
+                const int ms = wait (pick (k).name);
+                check (ms >= 0, where + "next program while stopped: " + pick (k).name + (ms >= 0 ? " after " + String (ms) + " ms" : " never came"));
+            }
+            settle (proc, block, rate);
+            const auto ir = proc.getCurrentIR();
+            check (ir != nullptr && proc.getStatus().presetName == pick (1).name && ! proc.getStatus().loading, where + "loaded once audio runs again: " + pick (1).name);
+            sublime::SublimeProcessor fresh;
+            fresh.setPlayConfigDetails (2, 2, rate, block);
+            fresh.prepareToPlay (rate, block);
+            fresh.selectPreset (pick (1).id, true);
+            settle (fresh, block, rate);
+            check (ir != nullptr && fresh.getCurrentIR() != nullptr && ir->ch == fresh.getCurrentIR()->ch, where + "same response as in a new instance");
+        }
+    }
+    std::cout << failures << " failures" << std::endl;
+    return failures;
+}
+
 int cmdLive (double rate, int block)
 {
     MessageManager::getInstance();
@@ -2938,6 +3006,7 @@ int main (int argc, char* argv[])
     if (cmd == "sursweep") return cmdSurAll (rate, opt ("--block", "512").getIntValue(), args.contains ("--quick"));
     if (cmd == "menu") return cmdMenu (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/menu")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "weave") return cmdWeave();
+    if (cmd == "stopped") return cmdStopped (rate, opt ("--block", "512").getIntValue(), opt ("--layout", ""));
     if (cmd == "download") return cmdDownload (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/download")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue());
     if (cmd == "download-fails") return cmdDownloadFails();
     if (cmd == "download-try") return cmdDownloadTry();

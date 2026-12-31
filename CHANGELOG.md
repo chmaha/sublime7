@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.2 (2026-12-31)
+
+- Fixed: if audio stopped during a program change, no other program was loaded until it ran again.
+
 ## 2.1.1 (2026-12-30)
 
 - **Open Vapor7 Folder** in the gear menu shows where the IR pack is, so you can move or delete it.

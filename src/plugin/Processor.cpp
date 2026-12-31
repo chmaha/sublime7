@@ -985,7 +985,11 @@ void SublimeProcessor::requestRebuild()
 
 bool SublimeProcessor::loadPlanes (const std::shared_ptr<const BuiltIR>& built)
 {
-    auto abort = [this] { return abortBuild.load() || builder->threadShouldExit(); };
+    const double start = Time::getMillisecondCounterHiRes();
+    auto abort = [this, start] {
+        return abortBuild.load() || builder->threadShouldExit()
+            || (rebuildRequested.load() && Time::getMillisecondCounterHiRes() - start > kStalledMs);
+    };
     const int np = (int) planes.size();
     if (np == 1)
         return planes.front()->engine.loadIR (built, abort);
@@ -1234,7 +1238,10 @@ void SublimeProcessor::buildNow()
         }
     }
     if (! loadPlanes (built))
+    {
+        lastBuiltSource = {};
         return;
+    }
     if (auto previous = std::find_if (recentBuilds.begin(), recentBuilds.end(), [&] (auto& r) { return r.ir == built; });
         previous != recentBuilds.end())
         recentBuilds.erase (previous);

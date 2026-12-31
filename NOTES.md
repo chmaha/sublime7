@@ -72,6 +72,7 @@ Local fallback, `installer/release.sh`: Linux and Windows through package.sh, ma
     python3 tools/download_check.py build/Sublime7Dev_artefacts/Release/Sublime7Dev <Vapor7.irpack> resources/vapor/Vapor7.irdata <empty folder>  # start screen, stop, resume, dropped connections, damaged and missing files, Downloads (3 GB of space)
     build/Sublime7Dev_artefacts/Release/Sublime7Dev download-try       # first 5 MB from GitHub; not while download_check.py runs
     build/Sublime7Dev_artefacts/Release/Sublime7Dev takes | handover     # Weave's strands rebuild the eight takes; build and handover times
+    build/Sublime7Dev_artefacts/Release/Sublime7Dev stopped [--layout stereo|surround]  # audio stops during a program change: the next programs still load
     build/Sublime7Dev_artefacts/Release/Sublime7Dev eq                    # Master EQ: error against the analogue curves, every setting stable
     build/Sublime7Dev_artefacts/Release/Sublime7Dev golden --out f.f32  # 7 stereo scenes as raw floats; cmp before / after a refactor
     build/Sublime7Dev_artefacts/Release/Sublime7Dev vst3 --path ~/.vst3/"Sublime7.vst3"   # also quad / 5.1 / 7.1 / 7.1.2 / 7.1.4 buses
