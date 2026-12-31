@@ -17,7 +17,7 @@ inline constexpr float kProgramLevelDb = -34.0f;
 
 struct FactorySettings
 {
-    // from the Vapor7 data file or IR pack
+    // from the Vapor7 data file or IR pack, from FactoryTable for the captures
     float headDb = 0.0f, tailDb = 0.0f, masterDb = 0.0f;
 
     // The factory settings of the program. After a program change
@@ -48,6 +48,8 @@ struct FactorySettings
     float tailGain() const { return gain (tailDb) * gain (masterDb); }
 };
 
+struct CaptureFiles { std::vector<juce::File> heads, tails; };
+
 struct Program
 {
     juce::String id;
@@ -59,12 +61,14 @@ struct Program
     std::shared_ptr<VaporBank> vapor;
     int vaporIndex = -1;
     FactorySettings factory;
+    std::shared_ptr<const CaptureFiles> captures;
 };
 
 class Library
 {
 public:
     void useVapor (std::shared_ptr<VaporBank> bank);
+    juce::String useCaptures (const juce::File& root);
 
     const std::vector<Program>& getPrograms() const { return programs; }
     const Program* find (const juce::String& id) const;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0 (2026-12-31)
+
+- **Sublime7 can play the LiquidSonics captures again**, as an option beside Vapor7. They are a free 2.6 GB download from the LiquidSonics website: Sublime7 opens the page in your browser, finds the archive in Downloads and unpacks it for you. If you still have them from version 1, they are found by themselves.
+- **Programs** in the gear menu switches between Vapor7 and the captures when you have both. Program and settings stay, in every open instance. Vapor7 is the default.
+- Either set is enough: Sublime7 also works with the captures alone.
+- **Remove** moves Vapor7 or the captures to the trash, after asking.
+- **Vapor7 And Captures** in the gear menu shows both sets in one window. It replaces the download screen and **Vapor7 IR Pack**.
+
 ## 2.1.3 (2026-12-31)
 
 - Vapor7 is now downloaded from the Sublime7 page on GitHub. If you already have it, nothing changes.

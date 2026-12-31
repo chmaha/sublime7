@@ -2,6 +2,7 @@
 // Copyright (C) 2026 chmaha, GPL-3.0-or-later
 
 #include "Library.h"
+#include "Captures.h"
 #include "FactoryTable.h"
 #include <algorithm>
 #include <chrono>
@@ -51,16 +52,35 @@ void Library::useVapor (std::shared_ptr<VaporBank> bank)
     sort();
 }
 
+String Library::useCaptures (const File& root)
+{
+    programs.clear();
+    int missing = 0;
+    for (const auto& entry : factoryTable())
+    {
+        Program p;
+        p.captures = captureFilesIn (root.getChildFile (entry.first));
+        if (p.captures == nullptr) { ++missing; continue; }
+        add (entry.first.upToFirstOccurrenceOf ("/", false, false), entry.first.fromFirstOccurrenceOf ("/", false, false), std::move (p));
+    }
+    sort();
+    if (missing == 0) return {};
+    return String (missing) + " of " + String (factoryTable().size()) + " programs are missing in " + root.getFullPathName() + ".";
+}
+
 void Library::add (const String& bank, const String& folderName, Program p)
 {
     p.key = bank + "/" + folderName;
     p.id = "LS/" + p.key;
     if (const auto it = factoryTable().find (p.key); it != factoryTable().end()) p.factory = it->second;
-    const auto [head, tail, master] = p.vapor->levelsOf (p.vaporIndex);
-    p.factory.headDb = head;
-    p.factory.tailDb = tail;
-    p.factory.masterDb = master;
-    p.sourceId = "Vapor7/" + p.key;
+    if (p.vapor != nullptr)
+    {
+        const auto [head, tail, master] = p.vapor->levelsOf (p.vaporIndex);
+        p.factory.headDb = head;
+        p.factory.tailDb = tail;
+        p.factory.masterDb = master;
+    }
+    p.sourceId = (p.vapor != nullptr ? "Vapor7/" : "LS/") + p.key;
     p.category = categoryOfBank (bank);
     p.categoryOrder = categoryOrderOf (p.category);
     p.number = folderName.getIntValue();
@@ -106,6 +126,7 @@ String levelKey (const Program& program)
 std::shared_ptr<concert7::SourceIR> loadProgram (const Program& program, double hostRate, String& error,
                                                  bool allTakes, const FactorySettings* levels, const StopCheck& stop)
 {
+    if (program.captures != nullptr) return loadCaptures (program, hostRate, error, allTakes, levels, stop);
     Channels head, tail;
     double rate = 0.0;
     if (! program.vapor->render (program.vaporIndex, 1, hostRate, levels, stop, head, tail, rate, error))

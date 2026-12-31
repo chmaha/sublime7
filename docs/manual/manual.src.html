@@ -35,6 +35,7 @@
     <li><a href="#intro">1 Introduction</a></li>
     <li><a href="#install">2 Installation</a></li>
     <li class="sub"><a href="#pack">2.1 Getting Vapor7</a></li>
+    <li class="sub"><a href="#captures">2.2 The LiquidSonics captures</a></li>
     <li><a href="#window">3 The main window</a></li>
     <li class="sub"><a href="#header">3.1 Header and program display</a></li>
     <li class="sub"><a href="#early">3.2 Early</a></li>
@@ -62,7 +63,7 @@
 
 <h1 id="intro"><span class="num">1</span> Introduction</h1>
 <p class="lede">Sublime7 is a free, open source true stereo and surround convolution reverb with Weave. It plays 221 programs modelled on the Bricasti M7, never exactly the same way twice with Weave, and lets you reshape them instead of only playing them back.</p>
-<p>The programs are <b>Vapor7</b>, one file that Sublime7 downloads for you the first time (2.1). They are modelled on the Bricasti M7 and fitted to measurements of existing captures. Every sample was generated, at 48 kHz, and is converted to your sample rate; there are no recordings inside.</p>
+<p>The programs are <b>Vapor7</b>, one file that Sublime7 downloads for you the first time (2.1). They are modelled on the Bricasti M7 and fitted to measurements of existing captures. Every sample was generated, at 48 kHz, and is converted to your sample rate; there are no recordings inside. If you prefer recordings, Sublime7 also plays the free LiquidSonics captures of the same programs, from your own copy (2.2).</p>
 <p>There are 221 programs in eleven banks, each with eight takes of a true stereo response (left into left and right, right into left and right). A program you have just loaded has the controls at its factory settings, and Weave moves between its takes (see below). From there you can:</p>
 <ul>
   <li>rebuild the response to any decay time from 0.2 to 30 seconds, with separate low and high multipliers;</li>
@@ -101,18 +102,28 @@
 <h2>macOS</h2>
 <p>Open <code>Sublime7-@VERSION@-macos.pkg</code> and choose the formats you want. The installer is not signed by Apple, so macOS may block it the first time: open <b>System Settings &rarr; Privacy &amp; Security</b>, scroll to the message about the installer and click <b>Open Anyway</b>. Or, before opening it, clear the download flag in Terminal: <code>xattr -d com.apple.quarantine ~/Downloads/Sublime7-@VERSION@-macos.pkg</code>. To remove Sublime7, delete the three Sublime7 plugins from <code>/Library/Audio/Plug-Ins</code> (in <code>VST3</code>, <code>CLAP</code> and <code>Components</code>) and the <code>Sublime7</code> folder in <code>/Library/Application Support</code>; Vapor7 (2.1) is in the folder of the same name in your own <code>~/Library/Application Support</code>.</p>
 <h2>Coming from version 1</h2>
-<p>Version 2 plays Vapor7 only and no longer reads the LiquidSonics captures. Sessions and presets keep their program and all settings, whichever source they were made with. If you added the captures with version 1, you can delete their folder to free about 2.6 GB. Unless you chose another place, it is in <code>~/.local/share/Sublime7</code> on Linux, <code>~/Library/Application Support/Sublime7</code> on macOS and <code>%LOCALAPPDATA%\Sublime7</code> on Windows.</p>
+<p>Sessions and presets keep their program and all settings, whichever set they were made with. If you added the LiquidSonics captures with version 1, Sublime7 finds them and offers them beside Vapor7 (2.2). Versions 2.0 and 2.1 did not read them.</p>
 
 <h2 id="pack">2.1 Getting Vapor7</h2>
-<p>All 221 programs with eight takes each come as one file, the Vapor7 IR pack, <code>Vapor7.irpack</code> (1.4 GB). When Sublime7 does not find it, it opens with a screen that offers it and passes the dry signal only.</p>
+<p>All 221 programs with eight takes each come as one file, the Vapor7 IR pack, <code>Vapor7.irpack</code> (1.4 GB). When Sublime7 does not find it, and there are no captures either (2.2), it opens with a window that offers both and passes the dry signal only.</p>
 <ul>
   <li><b>Download</b> fetches the file. You can close the window meanwhile: the download goes on while an instance of Sublime7 is open. <b>Stop</b> keeps what has arrived, and <b>Carry On</b> continues from there, also after a lost connection.</li>
   <li><b>In Browser</b> opens the <a href="https://github.com/chmaha/sublime7/releases/tag/vapor7-1.0">download page</a>. Save <code>Vapor7.irpack</code> in Downloads and Sublime7 finds it there. Leave it there, or move it to the folder below.</li>
   <li><b>Choose File</b> takes the file from any other place. You can also drop it on the window.</li>
 </ul>
-<p>Every open instance plays as soon as the file is there. <b>Later</b> closes the screen, and <b>+ GET VAPOR7</b> in the header opens it again.</p>
+<p>Every open instance plays as soon as the file is there. <b>Later</b> closes the window, and <b>+ PROGRAMS</b> in the header opens it again.</p>
 <p>The download goes to <code>~/.local/share/Sublime7</code> on Linux, <code>~/Library/Application Support/Sublime7</code> on macOS and <code>%LOCALAPPDATA%\Sublime7</code> on Windows. Sublime7 connects to the internet only when you click <b>Download</b>.</p>
-<p><b>Coming from version 2.0 or older?</b> Those versions installed a small data file, <code>Vapor7.irdata</code>, and generated each program when you chose it. Sublime7 still plays from that file if you have it. To load programs faster, choose <b>Vapor7 IR Pack</b> in the options menu and click <b>Download</b>. The sound is the same.</p>
+<p><b>Coming from version 2.0 or older?</b> Those versions installed a small data file, <code>Vapor7.irdata</code>, and generated each program when you chose it. Sublime7 still plays from that file if you have it. To load programs faster, choose <b>Vapor7 And Captures</b> in the options menu and click <b>Download</b>. The sound is the same.</p>
+
+<h2 id="captures">2.2 The LiquidSonics captures</h2>
+<p>LiquidSonics offers recordings of the same 221 programs, eight for each, as a free download of 2.6 GB. They are optional and not part of Sublime7, which plays them from your own copy. Unpacked, they take about 2.8 GB.</p>
+<ul>
+  <li><b>Get In Browser</b> opens the download on the LiquidSonics website. If the link does not work, <b>Knowledge Base</b> opens the page where they offer it. Save the archive in Downloads.</li>
+  <li><b>Unpack</b> appears when Sublime7 finds the archive in Downloads. The captures go to the Sublime7 folder (2.1), and you can delete the archive afterwards. Linux needs 7-Zip (<code>7z</code>) or <code>bsdtar</code> for this; Windows and macOS usually bring what it takes, and 7-Zip is used if it is installed.</li>
+  <li><b>Choose File</b> takes the archive from any other place. You can also drop the archive, or a folder you unpacked yourself, on the window.</li>
+</ul>
+<p>With both sets, <b>Programs</b> in the options menu switches every instance between them. Program and settings stay as they are, at the same level, and sessions open with either set. Vapor7 plays unless you choose otherwise.</p>
+<p><b>Removing a set.</b> <b>Remove</b>, in the window or in the options menu, lists the files, asks, and moves them to the trash. Sublime7 goes on with the other set, or with the dry signal if there is none.</p>
 
 <h1 id="window"><span class="num">3</span> The main window</h1>
 <p>The window reads from left to right like the signal: early reflections, the late tail, the output stage and the meters. The bar along the bottom opens the Advanced Controls and the Master Equaliser. Drag the corner of the window to resize it.</p>
@@ -262,8 +273,9 @@
   <tr><td>CPU: Low CPU</td><td>this instance</td><td>Convolves in large blocks without Weave: less CPU, about 85 ms of latency (reported to the host).</td></tr>
   <tr><td>CPU: Half Rate Convolution</td><td>this instance</td><td>Convolves at half the sample rate: less CPU, less top end. Useful at 88.2 kHz and above.</td></tr>
   <tr><td>Surround: Crossfeed To Centre, Mono Input To Centre, Flip Side / Rear</td><td>surround tracks</td><td>See 8.2.</td></tr>
-  <tr><td>Vapor7 IR Pack</td><td>every instance</td><td>Shown if you still play from the older data file: downloads the IR pack, for faster loading (2.1).</td></tr>
-  <tr><td>Open Vapor7 Folder</td><td></td><td>Shows the folder with the file Sublime7 plays from. If you delete the file, Sublime7 offers the download again the next time the host starts.</td></tr>
+  <tr><td>Programs</td><td>every instance</td><td>Switches between Vapor7 and the LiquidSonics captures if you have both, gets the set you do not have, and removes the ones you have (2.1, 2.2).</td></tr>
+  <tr><td>Vapor7 And Captures</td><td></td><td>Both sets in one window, with downloads and their progress.</td></tr>
+  <tr><td>Open Programs Folder</td><td></td><td>Shows the folder with the set Sublime7 plays from.</td></tr>
   <tr><td>About Sublime7</td><td></td><td>The version, the credits, and links to the website and the source code.</td></tr>
   <tr><td>Keep On Program Change</td><td>every instance</td><td>Control groups that keep their settings when you change program.</td></tr>
 </table>
@@ -339,6 +351,7 @@
 <ul>
   <li><b>Concert7</b> by pschopen, GPL-3.0-or-later: convolution engine, decay rebuilding, early patterns, delay. <a href="https://github.com/pschopen/concert7">github.com/pschopen/concert7</a></li>
   <li><b>Vapor7</b> by chmaha, GPL-3.0-or-later: programs modelled on the Bricasti M7 and fitted to measurements of existing captures. Every sample was generated; there are no recordings inside. Sublime7 is not affiliated with or endorsed by Bricasti.</li>
+  <li><b>LiquidSonics Fusion-IR sources for the Bricasti M7</b>: an optional download from LiquidSonics, not part of Sublime7. The copyright in them rests with Bricasti. LiquidSonics has no part in Sublime7 and does not endorse it.</li>
   <li><b>FFTConvolver</b> and <b>AudioFFT</b> by HiFi-LoFi, MIT licence; AudioFFT's fallback FFT is based on Takuya Ooura's routines.</li>
   <li><b>JUCE</b> 8, used under the AGPL-3.0; <b>clap-juce-extensions</b> and the <b>CLAP</b> SDK, MIT licence.</li>
   <li><b>stb_truetype</b> by Sean Barrett, public domain or MIT.</li>

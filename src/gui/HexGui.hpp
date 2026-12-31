@@ -14,7 +14,7 @@ namespace ambience
 
 // kStartCurrent: the current program is the start program (setting it on makes it so); kStartBuiltIn: no start
 // program chosen (setting it on clears the choice); kWet: Mix at 100 % wet by default
-namespace GuiOptions { enum { kLowCpu = 0, kHalfRate = 1, kLight = 2, kStartCurrent = 3, kStartBuiltIn = 4, kWet = 5, kLargeBlocks = 6, kWeaveSmooth = 7, kWeaveFast = 8, kColour0 = 20, kKeep0 = 100 }; }
+namespace GuiOptions { enum { kLowCpu = 0, kHalfRate = 1, kLight = 2, kStartCurrent = 3, kStartBuiltIn = 4, kWet = 5, kLargeBlocks = 6, kWeaveSmooth = 7, kWeaveFast = 8, kFromVapor = 9, kFromCaptures = 10, kHasVapor = 11, kHasCaptures = 12, kColour0 = 20, kKeep0 = 100 }; }
 namespace GuiMeters { enum { kBase = 150, kIn = 0, kOut, kEarly, kLate, kVlf, kLevels, kOutRow0 = kLevels, kInRow0 = kOutRow0 + 6, kMask = kInRow0 + 6, kChannels, kGr, kNum }; }
 namespace GuiSurround { enum { kMode = 7, kXfeed = 8, kXdelay = 15, kToCentre = 16, kHardCentre = 30, kFlip = 66, kTrim0 = 82, kDelay0 = 88, kWidth0 = 94, kNumRows = 6 }; }
 namespace GuiParams { enum { kEarlyLate = 37, kEqOn = 47, kCount = 150 }; }
@@ -37,16 +37,16 @@ public:
     int designHeight() const override { return expanded ? kExpandedH : kCollapsedH; }
     bool update (const GuiInput& in) override;
     void draw (Gfx& g, int width, int height) override;
-    bool wantsTimer() const override { return (tipId >= 0 && ! tipOn) || packOpen || setupOpen; }
+    bool wantsTimer() const override { return (tipId >= 0 && ! tipOn) || setupOpen; }
     void openSetup() { setupOpen = true; }
     void closeSetup() { setupOpen = false; }
     bool setupShown() const { return setupOpen; }
     void openOptionsMenu();
-    bool offersPack() const { return bank.wantsPack; }
+#if SUBLIME7_DEVTOOL
+    bool devFind (int action, double& x, double& y) const;
+#endif
     void openAbout() { aboutOpen = true; }
     bool aboutShown() const { return aboutOpen; }
-    void openPack() { packOpen = true; }
-    bool packShown() const { return packOpen; }
     void setLookStyle (int s) override { look = s; bgKey[0] = -1; }
 #if SUBLIME7_DEVTOOL
     void devShow (bool e, int tab, int group = 0) { setExpanded (e); panelTab = tab; groupTab = group; }
@@ -143,15 +143,15 @@ private:
     std::string tipFor (int id) const;
     void layoutSetup();
     void drawSetup();
+    struct SetButton { const char* label; int action; double width; bool main; };
+    std::vector<SetButton> setButtons (const SetState& st, int set) const;
+    void drawSet (int set);
     double wrapText (double x, double y, double width, const std::string& s, int font, Rgb c, double lineH);
     bool setupOpen = false;
     void layoutAbout();
     void drawAbout();
-    bool aboutOpen = false, packOpen = false;
+    bool aboutOpen = false;
     std::string packKey;
-    void layoutPack();
-    void drawDownload (double x, double x1, double y);
-    void drawPack();
     void drawHexTip();
     int tipId = -1, tipLast = -1;
     double tipT0 = 0;

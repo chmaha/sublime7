@@ -4,14 +4,18 @@
 #pragma once
 
 #include <juce_data_structures/juce_data_structures.h>
+#include <array>
 #include <atomic>
 #include <mutex>
 #include "Parameters.h"
 #include "sublime/Library.h"
 #include "sublime/PackDownload.h"
+#include "sublime/CapturesInstaller.h"
 
 namespace sublime
 {
+enum class Source { Vapor7, Captures };
+
 class Shared
 {
 public:
@@ -21,17 +25,30 @@ public:
     static juce::File userFolder();
     static juce::File findVapor (const juce::File& saved, const char* fileName, const char* variable);
 
-    bool hasPrograms() const { return ready.load (std::memory_order_acquire); }
+    bool hasPrograms() const { return active.load (std::memory_order_acquire) != &none; }
+    bool has (Source source) const { return sets[(size_t) source].load (std::memory_order_acquire) != nullptr; }
+    const Library& getLibrary() const { return *active.load (std::memory_order_acquire); }
+    Source getSource() const;
+    void setSource (Source source);
+    juce::Array<juce::File> filesOf (Source source) const;
+    juce::String remove (Source source);
+    void lookAgain();
+    juce::File filePlayedFrom (Source source) const;
+    juce::File getPlayingFile() const { return hasPrograms() ? filePlayedFrom (getSource()) : juce::File(); }
+
     juce::String addVapor (const juce::File& file);
     juce::String getVaporError() const;
-    const std::shared_ptr<VaporBank>& getVaporBank() const { return vaporBank; }
+    std::shared_ptr<VaporBank> getVaporBank() const;
     PackDownload& getDownload() { return download; }
     void downloadPack();
     static juce::File packTarget();
-    void lookAgain();
-    juce::File getPlayingFile() const;
+
+    juce::String addCaptures (const juce::File& folder);
+    juce::File findArchive() const;
+    CapturesInstaller& getInstaller() { return installer; }
+    void unpackCaptures (const juce::File& archive);
+
     const FactorySettings* levelsFor (const Program& program) const;
-    const Library& getLibrary() const { return hasPrograms() ? vapor : none; }
     juce::String getDefaultProgramId() const;
 
     concert7::GroupMask getKeptGroups() const;
@@ -49,19 +66,27 @@ public:
     void setWetByDefault (bool on);
 
 private:
-    bool loadVapor();
+    void loadVapor();
     void remember (const juce::String& key, const juce::File& file);
+    void publish (Source source, std::unique_ptr<const Library> library);
+    juce::File findCapturesFolder() const;
 
-    Library none, vapor;
+    const Library none;
+    std::vector<std::unique_ptr<const Library>> kept;
+    std::array<std::atomic<const Library*>, 2> sets {};
+    std::atomic<const Library*> active { &none };
+    std::atomic<Source> wanted { Source::Vapor7 };
+    juce::File capturesFolder;
     juce::File vaporFile, packFile;
     std::shared_ptr<VaporBank> vaporBank;
     juce::String vaporError;
-    std::atomic<bool> ready { false }, lightTheme { false }, wetByDefault { false };
+    std::atomic<bool> lightTheme { false }, wetByDefault { false };
     std::atomic<int> colour { 0 };
     bool levelsOn = true;
     std::unique_ptr<juce::PropertiesFile> settings;
     mutable std::mutex lock;
     std::mutex adding;
     PackDownload download;
+    CapturesInstaller installer;
 };
 }

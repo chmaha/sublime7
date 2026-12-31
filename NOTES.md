@@ -26,7 +26,11 @@ Free, GPL-3.0-or-later true stereo convolution reverb: Concert7's DSP, the Subli
 
 `src/sublime/PackDownload.*` fetches the pack from the vapor7-1.0 release into `Vapor7.irpack.download`, resumes with a Range request, checks every block (`VaporPack::check`), renames it and calls `Shared::addVapor`. One download at a time per user (InterProcessLock). While there are no programs, the open window looks for the files again every 2 s (`Shared::lookAgain`), copies named `Vapor7(1).irpack` in Downloads included. `PackBuilder` is only used by the checks now. Linux: libcurl is loaded when a download starts, so it is not a dependency.
 
-Without either file `getLibrary()` is empty, only the dry signal plays and the window opens with the download screen. A build then sets `waitingForPrograms`; the Builder thread sees the programs arrive and `startPrograms()` loads the saved program, or the default one (Amsterdam Hall), in every open instance.
+The LiquidSonics captures are the second set (`Source::Captures`): `src/sublime/Captures.*` finds the folder (SUBLIME7_LS: a folder or "off"; the saved `capturesFolder`; `*Bricasti*` in the data folders and Downloads) and reads `head-k.flac` / `tail-k.flac`, with the early, late and master levels from `FactoryTable` (the same values as in the Vapor7 data). `src/sublime/CapturesInstaller.*` unpacks the archive with 7-Zip or tar. Never ship or host the captures.
+
+`Shared` keeps one `Library` per set and an atomic pointer to the one that plays (`playing` in the settings: vapor7 or captures). Libraries are never freed while the host runs, because builds hold pointers into them; the Builder thread rebuilds when the pointer changes. `Shared::remove` switches first, then moves the files to the trash, never deletes. Without any set the reverb is silenced (`silenced`).
+
+Without any set `getLibrary()` is empty, only the dry signal plays and the window opens with both sets on offer. A build then sets `waitingForPrograms`; the Builder thread sees the programs arrive and `startPrograms()` loads the saved program, or the default one (Amsterdam Hall), in every open instance.
 
 A program is first built from take 1; the takes follow (`interimBuild`), and an offline bounce waits for them. `prepareToPlay` never waits for generation, not even offline: REAPER sets VST3 plugins offline while its audio device is closed, and the window would freeze.
 
@@ -70,6 +74,8 @@ Local fallback, `installer/release.sh`: Linux and Windows through package.sh, ma
     build/Sublime7Dev_artefacts/Release/Sublime7Dev weave                 # Weave: convolver vs direct, held tones, CPU and heap stereo + 7.1.4
     build/Sublime7Dev_artefacts/Release/Sublime7Dev vapor levels|play|offline|sessions|damaged|pack|build|renew  # needs SUBLIME7_VAPOR; levels compares with tools/levels.tsv (--record writes it); all 221 take long, so run parts side by side: --step 28 --from 0 .. 27
     python3 tools/download_check.py build/Sublime7Dev_artefacts/Release/Sublime7Dev <Vapor7.irpack> resources/vapor/Vapor7.irdata <empty folder>  # start screen, stop, resume, dropped connections, damaged and missing files, Downloads (3 GB of space)
+    SUBLIME7_LS=<folder> build/Sublime7Dev_artefacts/Release/Sublime7Dev captures [--levels]  # switching between the sets, all programs at the same level; SUBLIME7_LS=off: no choice
+    build/Sublime7Dev_artefacts/Release/Sublime7Dev sets alone | remove | unpack  # captures without Vapor7, removing each set, the real archive; ONLY in a throwaway home folder (HOME, XDG_DATA_HOME) named *vv-check* with hard links to the files
     build/Sublime7Dev_artefacts/Release/Sublime7Dev download-try       # first 5 MB from GitHub; not while download_check.py runs
     build/Sublime7Dev_artefacts/Release/Sublime7Dev takes | handover     # Weave's strands rebuild the eight takes; build and handover times
     build/Sublime7Dev_artefacts/Release/Sublime7Dev stopped [--layout stereo|surround]  # audio stops during a program change: the next programs still load

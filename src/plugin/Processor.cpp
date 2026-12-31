@@ -212,11 +212,18 @@ public:
         {
             wake.wait (40);
             if (threadShouldExit()) break;
+            const auto* library = &owner.shared->getLibrary();
+            const bool changed = std::exchange (seen, library) != library;
             if (owner.waitingForPrograms.load() && owner.shared->hasPrograms())
             {
                 owner.waitingForPrograms = false;
                 owner.programsArrived = true;
                 owner.triggerAsyncUpdate();
+            }
+            else if (changed)
+            {
+                owner.lastRequestMs = Time::getMillisecondCounterHiRes();
+                owner.rebuildRequested = true;
             }
             if (! owner.rebuildRequested.load() && owner.upgradePending.load()
                 && Time::getMillisecondCounterHiRes() - owner.lastRequestMs.load() >= kSettleMs && owner.otherTakesReady())
@@ -237,6 +244,7 @@ public:
 
 private:
     SublimeProcessor& owner;
+    const Library* seen = &owner.shared->getLibrary();
     WaitableEvent wake;
 };
 
@@ -778,7 +786,7 @@ void SublimeProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
 
     const double mixPos = param (ParamID::mix) * 0.01;
     dryGainSmooth.setTargetValue ((float) mixDry (mixPos));
-    wetGainSmooth.setTargetValue ((float) mixWet (mixPos));
+    wetGainSmooth.setTargetValue (silenced.load (std::memory_order_relaxed) ? 0.0f : (float) mixWet (mixPos));
     gainSmooth.setTargetValue (Decibels::decibelsToGain (param (ParamID::gain)));
 
     const int numOut = lay.numOut;
@@ -1023,6 +1031,7 @@ bool SublimeProcessor::otherTakesReady()
     std::unique_lock<std::mutex> lk (buildMutex, std::try_to_lock);
     if (! lk.owns_lock()) return false;
     if (sourceProgram == nullptr || source == nullptr || source->takesLoaded) return true;
+    if (sourceProgram->captures != nullptr || &shared->getLibrary() != sourceLibrary) return true;
     if (! vaporTakes.isFor (source.get()))
         vaporTakes.start (sourceProgram->vapor, sourceProgram->vaporIndex, source, shared->levelsFor (*sourceProgram));
     return vaporTakes.finished();
@@ -1042,15 +1051,17 @@ void SublimeProcessor::buildNow()
         triggerAsyncUpdate();
     };
 
-    if (! shared->hasPrograms())
+    const auto& lib = shared->getLibrary();
+    silenced = lib.getPrograms().empty();
+    if (silenced)
     {
         waitingForPrograms = true;
         interimBuild = false;
+        upgradePending = false;
         setStatusMessage (shared->getVaporError(), false);
         return;
     }
     auto id = getPresetId();
-    const auto& lib = shared->getLibrary();
     if (lib.find (id) == nullptr)
     {
         const auto fallback = shared->getDefaultProgramId();
@@ -1060,10 +1071,12 @@ void SublimeProcessor::buildNow()
         presetId = id;
     }
     const auto* program = lib.find (id);
+    if (program == nullptr) return;
     const auto* levels = shared->levelsFor (*program);
     const String sourceId = program->sourceId;
+    const bool fromFiles = program->captures != nullptr;
     const StopCheck stop = [&] {
-        return abortBuild.load() || builder->threadShouldExit() || getPresetId() != id;
+        return abortBuild.load() || builder->threadShouldExit() || getPresetId() != id || &shared->getLibrary() != &lib;
     };
 
     auto dp = readDesignParams();
@@ -1074,7 +1087,7 @@ void SublimeProcessor::buildNow()
     if (vaporTakes.isFor (source.get()) && ! (weaving && matches (source)))
         vaporTakes.cancel();
     bool takesMissing = false;
-    if (weaving)
+    if (weaving && ! fromFiles)
     {
         auto full = [&] (const std::shared_ptr<SourceIR>& s) { return matches (s) && s->takesLoaded; };
         takesMissing = ! full (source) && std::none_of (recentSources.begin(), recentSources.end(), full)
@@ -1098,7 +1111,7 @@ void SublimeProcessor::buildNow()
                 loaded = recent;
         if (loaded == nullptr)
         {
-            if (matches (source))
+            if (matches (source) && ! fromFiles)
             {
                 if (! vaporTakes.isFor (source.get()))
                     vaporTakes.start (program->vapor, program->vaporIndex, source, levels);
@@ -1134,6 +1147,7 @@ void SublimeProcessor::buildNow()
         }
         source = loaded;
         sourceProgram = program;
+        sourceLibrary = &lib;
         const ScopedLock sl (statusLock);
         status.presetName = program->name;
         status.category = program->category;
@@ -1582,7 +1596,7 @@ String SublimeProcessor::loadPreset (const File& file)
     if (id.isNotEmpty() && library().find (id) == nullptr)
         return "This preset uses the program " + id.fromLastOccurrenceOf ("/", false, false)
                + (shared->hasPrograms() ? ", which is not available here. The default program plays instead."
-                                        : ", but the Vapor7 programs are missing.");
+                                        : ", but the programs are missing.");
     return {};
 }
 

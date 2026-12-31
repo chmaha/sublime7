@@ -17,7 +17,8 @@ namespace ambience
 namespace
 {
 constexpr double kSetupX0 = 170, kSetupY0 = 16, kSetupX1 = 891, kSetupY1 = 396;
-constexpr double kMissingY0 = 92, kMissingY1 = 320;
+constexpr double kSetsY1 = 332, kSetY = 88, kSetH = 100;
+constexpr int kSetHit = 9000;
 }
 
 HexGui::HexGui (const Bank& b, GuiHost& h) : AmbienceGui (b, h) {}
@@ -390,11 +391,15 @@ bool HexGui::update (const GuiInput& in)
     if (dropdown) { hits.clear(); knobs.clear(); sliders.clear(); layoutDropdown(); }
     if (setupOpen) { hits.clear(); knobs.clear(); sliders.clear(); layoutSetup(); }
     if (aboutOpen) { hits.clear(); knobs.clear(); sliders.clear(); layoutAbout(); }
-    if (packOpen) { hits.clear(); knobs.clear(); sliders.clear(); layoutPack(); }
-    if (packOpen || setupOpen)
+    if (setupOpen)
     {
-        const auto st = host.packState();
-        const std::string key = std::to_string (st.phase) + "/" + st.amount + "/" + st.left + "/" + st.message + "/" + st.file;
+        std::string key;
+        for (int i = 0; i < 2; ++i)
+        {
+            const auto st = host.setState (i);
+            for (const bool b : { st.present, st.playing, st.older, st.started, st.archive, st.busy, st.canStop }) key += b ? '1' : '0';
+            key += st.progress + "/" + st.problem + "/" + st.file + "/";
+        }
         if (key != packKey) { packKey = key; changed = true; }
     }
 
@@ -430,7 +435,7 @@ bool HexGui::update (const GuiInput& in)
     if (nh != hot) { hot = nh; changed = true; }
     rawX = in.mouseX; rawY = in.mouseY;
     {
-        const int nt = (dropdown || setupOpen || aboutOpen || packOpen) ? -1 : hot;
+        const int nt = (dropdown || setupOpen || aboutOpen) ? -1 : hot;
         if (nt != tipLast || md || in.wheel != 0) { tipLast = nt; tipT0 = now; }
         tipId = nt;
         const bool show = tipId >= 0 && ! md && ! menuUp && now - tipT0 >= 0.6 && ! tipFor (tipId).empty();
@@ -450,21 +455,10 @@ bool HexGui::update (const GuiInput& in)
             else if (hot == 960 || ! (mx >= kSetupX0 && mx < kSetupX1 && my >= kSetupY0 && my < kSetupY1)) aboutOpen = false;
             return true;
         }
-        if (packOpen)
-        {
-            if (hot == 971) host.setupAction (SetupAction::kDownloadPack);
-            else if (hot == 972) host.setupAction (SetupAction::kStopDownload);
-            else if (hot == 952) host.setupAction (SetupAction::kOpenReleases);
-            else if (hot == 970 || ! (mx >= kSetupX0 && mx < kSetupX1 && my >= kSetupY0 && my < kSetupY1)) packOpen = false;
-            return true;
-        }
         if (setupOpen)
         {
-            if (hot == 951) host.setupAction (SetupAction::kChooseData);
-            else if (hot == 971) host.setupAction (SetupAction::kDownloadPack);
-            else if (hot == 972) host.setupAction (SetupAction::kStopDownload);
-            else if (hot == 952) host.setupAction (SetupAction::kOpenReleases);
-            else if (hot == 950 || ! (mx >= kSetupX0 && mx < kSetupX1 && my >= kMissingY0 && my < kMissingY1)) setupOpen = false;
+            if (hot >= kSetHit) host.setupAction (hot - kSetHit);
+            else if (hot == 950 || ! (mx >= kSetupX0 && mx < kSetupX1 && my >= kSetupY0 && my < kSetsY1)) setupOpen = false;
             return true;
         }
         if (dropdown)
@@ -509,7 +503,7 @@ bool HexGui::update (const GuiInput& in)
         else if (hot == 332) { panelTab = kAdvTab; setExpanded (true); }
         else if (hot == 310 || hot == 311) stepCategory (hot == 310 ? -1 : 1);
         else if (hot == 313 || hot == 314) stepPreset (hot == 313 ? -1 : 1);
-        else if ((hot == 312 || hot == 315) && kFlow && ! bank.ready) setupOpen = true;
+        else if ((hot == 312 || hot == 315) && ! bank.ready) setupOpen = true;
         else if (hot == 312) openCategoryMenu();
         else if (hot == 315 && host.hasNativeMenus()) openPresetMenu();
         else if (hot == 315) { dropdown = 2; ddScroll = 0; int i = 0; for (int j = 0; j < nfl; ++j) if (fl[j] == prog) i = j; ddRows = std::max (1, (int) ((designHeight() - 96) / 18)); ddScroll = std::max (0, i / ddRows - 2); }
@@ -753,12 +747,6 @@ void HexGui::draw (Gfx& g, int width, int height)
         layoutAbout();
         drawAbout();
     }
-    else if (packOpen)
-    {
-        hits.clear();
-        layoutPack();
-        drawPack();
-    }
     else if (setupOpen)
     {
         hits.clear();
@@ -841,27 +829,65 @@ std::string HexGui::tipFor (int id) const
         case 312: return "Choose a category";
         case 313: case 314: return "Previous / next program";
         case 315: return "Choose a program";
-        case 901: return "Sublime7 has no programs yet: get Vapor7";
+        case 901: return "Sublime7 has no programs yet: get them here";
         case 920: return lock ? "Mix locked: program changes keep Mix and Output" : "Lock Mix: keep Mix and Output when changing program";
         default: return "";
     }
 }
 
-// Missing data
+// Vapor7 and the captures
+
+std::vector<HexGui::SetButton> HexGui::setButtons (const SetState& st, int set) const
+{
+    namespace A = SetupAction;
+    std::vector<SetButton> b;
+    if (st.busy)
+    {
+        if (st.canStop) b.push_back ({ "STOP", set == 0 ? A::kStopDownload : A::kStopUnpacking, 90, false });
+        return b;
+    }
+    const bool both = host.option (GuiOptions::kHasVapor) && host.option (GuiOptions::kHasCaptures);
+    if (st.present && both && ! st.playing) b.push_back ({ "PLAY THESE", set == 0 ? A::kUseVapor : A::kUseCaptures, 120, true });
+    if (set == 0 && (! st.present || st.older))
+    {
+        b.push_back ({ st.started ? "CARRY ON" : "DOWNLOAD", A::kDownloadPack, 120, true });
+        b.push_back ({ "IN BROWSER", A::kOpenReleases, 110, false });
+        if (! st.present) b.push_back ({ "CHOOSE FILE", A::kChooseVapor, 110, false });
+    }
+    if (set == 1 && ! st.present)
+    {
+        if (st.archive) b.push_back ({ "UNPACK", A::kUnpack, 120, true });
+        b.push_back ({ "GET IN BROWSER", A::kGetCaptures, 140, ! st.archive });
+        b.push_back ({ "KNOWLEDGE BASE", A::kCapturesPage, 140, false });
+        b.push_back ({ "CHOOSE FILE", A::kChooseCaptures, 110, false });
+    }
+    if (st.present) b.push_back ({ "REMOVE", set == 0 ? A::kRemoveVapor : A::kRemoveCaptures, 90, false });
+    return b;
+}
 
 void HexGui::layoutSetup()
 {
-    const double x = kSetupX0 + 32, y0 = kMissingY1 - 50, y1 = kMissingY1 - 22;
-    const auto st = host.packState();
-    if (st.phase == PackState::kDownloading) hits.push_back ({ x, y0, x + 170, y1, 972 });
-    if (! st.busy())
+    for (int i = 0; i < 2; ++i)
     {
-        hits.push_back ({ x, y0, x + 170, y1, 971 });
-        hits.push_back ({ x + 180, y0, x + 310, y1, 951 });
-        hits.push_back ({ x + 320, y0, x + 450, y1, 952 });
+        double x = kSetupX0 + 32;
+        const double y = kSetY + i * kSetH + 62;
+        for (const auto& b : setButtons (host.setState (i), i))
+        {
+            hits.push_back ({ x, y, x + b.width, y + 26, kSetHit + b.action });
+            x += b.width + 10;
+        }
     }
-    hits.push_back ({ kSetupX1 - 122, y0, kSetupX1 - 32, y1, 950 });
+    hits.push_back ({ kSetupX1 - 122, kSetsY1 - 40, kSetupX1 - 32, kSetsY1 - 14, 950 });
 }
+
+#if SUBLIME7_DEVTOOL
+bool HexGui::devFind (int action, double& x, double& y) const
+{
+    for (const auto& h : hits)
+        if (h.id == (action < 0 ? 950 : kSetHit + action)) { x = (h.x0 + h.x1) / 2; y = (h.y0 + h.y1) / 2; return true; }
+    return false;
+}
+#endif
 
 double HexGui::wrapText (double x, double y, double width, const std::string& s, int font, Rgb c, double lineH)
 {
@@ -885,80 +911,51 @@ double HexGui::wrapText (double x, double y, double width, const std::string& s,
     return y;
 }
 
-void HexGui::drawDownload (double x, double x1, double y)
+void HexGui::drawSet (int set)
 {
-    const auto st = host.packState();
-    if (st.busy() || st.phase == PackState::kStopped)
+    const auto st = host.setState (set);
+    const double x = kSetupX0 + 32, x1 = kSetupX1 - 32, y = kSetY + set * kSetH;
+    hline (x, x1, y - 6, th.pe, 1);
+    text (x, y + 12, set == 0 ? "Vapor7" : "LiquidSonics captures", fValue, th.t1, 1, 0);
+    const char* const state = st.playing ? "PLAYING" : st.present ? "READY" : set == 1 ? "OPTIONAL" : "";
+    text (x1, y + 12, state, fCaps, st.playing ? th.ac : th.t3, 1, 2);
+    std::string about;
+    if (! st.problem.empty()) about = st.problem;
+    else if (st.busy) about = set == 0 ? "You can close this window: the download carries on while the host is open."
+                                       : "You can close this window: the captures are unpacked while the host is open.";
+    else if (st.older) about = "Playing from the older data file. The download, 1.4 GB, makes every program load faster and sounds the same.";
+    else if (st.present) about = st.file;
+    else if (set == 0) about = "Modelled on the Bricasti M7: 221 programs with eight takes each, 1.4 GB. If you get it in your browser, Sublime7 finds it in Downloads.";
+    else if (st.archive) about = "The archive is in Downloads. Unpacked, the captures take about 2.8 GB.";
+    else about = "Free recordings of the same 221 programs, 2.6 GB from the LiquidSonics website. Save the archive in Downloads and Sublime7 finds it.";
+    wrapText (x, y + 31, x1 - x, about, fUi, st.problem.empty() ? th.t3 : th.ac, 17);
+    double bx = x;
+    const double by = y + 62;
+    for (const auto& b : setButtons (st, set))
     {
-        const double f = st.phase == PackState::kChecking ? 1.0 : clampd (st.part, 0, 1);
-        roundRect (x, y - 4, x1, y + 4, 4, pal.mark, 1);
-        if (f > 0) roundRect (x, y - 4, x + std::max (8.0, (x1 - x) * f), y + 4, 4, th.ac, 1);
-        const std::string now = st.phase == PackState::kChecking ? "Checking the file ..." : st.phase == PackState::kStopped ? "Stopped at " + st.amount
-                                : st.amount + (st.left.empty() ? "" : ", " + st.left);
-        text (x, y + 24, now, fUi, th.t1, 1, 0);
+        drawButton (bx, by, bx + b.width, by + 26, b.label, b.main, hot == kSetHit + b.action);
+        bx += b.width + 10;
     }
-    else if (st.phase == PackState::kFailed) wrapText (x, y, x1 - x, st.message, fUi, th.ac, 20);
+    if (! st.busy && ! st.started) return;
+    if (st.busy)
+    {
+        const double end = x1 - 250, f = clampd (st.part, 0, 1);
+        roundRect (bx + 6, by + 9, end, by + 17, 4, pal.mark, 1);
+        if (f > 0) roundRect (bx + 6, by + 9, bx + 6 + std::max (8.0, (end - bx - 6) * f), by + 17, 4, th.ac, 1);
+    }
+    text (x1, by + 13, st.progress, fUi, th.t1, 1, 2);
 }
 
 void HexGui::drawSetup()
 {
     fillRect (0, 0, kW, designHeight(), { 0, 0, 0 }, 0.55);
-    roundRect (kSetupX0 - 1, kMissingY0 - 1, kSetupX1 + 1, kMissingY1 + 1, 11, th.pe, 1);
-    roundRect (kSetupX0, kMissingY0, kSetupX1, kMissingY1, 10, mulc (th.pn, 1.05), 1);
-    const auto st = host.packState();
-    const double x = kSetupX0 + 32, x1 = kSetupX1 - 32, y0 = kMissingY1 - 50, y1 = kMissingY1 - 22;
-    text (x, kMissingY0 + 34, "GET VAPOR7", fCaps, th.ac, 1, 0);
-    double y = wrapText (x, kMissingY0 + 62, x1 - x, host.setupProblem() + " Sublime7 needs it once: 221 programs with eight takes each, 1.4 GB. Until then you hear the dry signal only.", fUi, th.t1, 20);
-    if (st.busy()) wrapText (x, y + 4, x1 - x, "You can close this window: the download carries on while the host is open.", fUi, th.t3, 20);
-    else if (st.phase == PackState::kIdle) wrapText (x, y + 4, x1 - x, "If you download it in your browser, Sublime7 finds it in Downloads. You can also drop the file on this window.", fUi, th.t3, 20);
-    drawDownload (x, x1, kMissingY0 + 138);
-    if (st.phase == PackState::kDownloading) drawButton (x, y0, x + 170, y1, "STOP", false, hot == 972);
-    if (! st.busy())
-    {
-        drawButton (x, y0, x + 170, y1, st.started ? "CARRY ON" : "DOWNLOAD", true, hot == 971);
-        drawButton (x + 180, y0, x + 310, y1, "CHOOSE FILE", false, hot == 951);
-        drawButton (x + 320, y0, x + 450, y1, "IN BROWSER", false, hot == 952);
-    }
-    drawButton (kSetupX1 - 122, y0, x1, y1, st.busy() ? "CLOSE" : "LATER", false, hot == 950);
-}
-
-// Vapor7 IR pack
-
-void HexGui::layoutPack()
-{
-    const auto st = host.packState();
-    const double x = kSetupX0 + 32, y0 = kSetupY1 - 46, y1 = kSetupY1 - 18;
-    if (st.phase == PackState::kDownloading) hits.push_back ({ x, y0, x + 170, y1, 972 });
-    else if (! st.busy() && st.file.empty())
-    {
-        hits.push_back ({ x, y0, x + 170, y1, 971 });
-        hits.push_back ({ x + 180, y0, x + 310, y1, 952 });
-    }
-    hits.push_back ({ kSetupX1 - 122, y0, kSetupX1 - 32, y1, 970 });
-}
-
-void HexGui::drawPack()
-{
-    const auto st = host.packState();
-    fillRect (0, 0, kW, designHeight(), { 0, 0, 0 }, 0.55);
-    roundRect (kSetupX0 - 1, kSetupY0 - 1, kSetupX1 + 1, kSetupY1 + 1, 11, th.pe, 1);
-    roundRect (kSetupX0, kSetupY0, kSetupX1, kSetupY1, 10, mulc (th.pn, 1.05), 1);
-    const double x = kSetupX0 + 32, x1 = kSetupX1 - 32, y0 = kSetupY1 - 46, y1 = kSetupY1 - 18;
-    text (x, kSetupY0 + 34, "VAPOR7 IR PACK", fCaps, th.ac, 1, 0);
-    const double y = wrapText (x, kSetupY0 + 62, x1 - x, "All 221 programs with eight takes each, ready made. Every program loads fast, at every sample rate, and sounds the same as before.", fUi, th.t1, 20);
-    if (st.file.empty())
-        wrapText (x, y + 6, x1 - x, "Until you have it, Sublime7 generates each program from the older data file, which takes longer. The download is 1.4 GB. You can keep playing, stop at any time and carry on later.", fUi, th.t3, 20);
-    const double sy = kSetupY0 + 200;
-    if (! st.file.empty()) wrapText (x, sy, x1 - x, "In use: " + st.file, fUi, th.t1, 20);
-    else if (st.phase == PackState::kIdle && st.outdated) wrapText (x, sy, x1 - x, "Your IR pack was made from other Vapor7 data, so it is not used. Download it again for faster loading.", fUi, th.ac, 20);
-    else drawDownload (x, x1, sy);
-    if (st.phase == PackState::kDownloading) drawButton (x, y0, x + 170, y1, "STOP", false, hot == 972);
-    else if (! st.busy() && st.file.empty())
-    {
-        drawButton (x, y0, x + 170, y1, st.started ? "CARRY ON" : "DOWNLOAD", true, hot == 971);
-        drawButton (x + 180, y0, x + 310, y1, "IN BROWSER", false, hot == 952);
-    }
-    drawButton (kSetupX1 - 122, y0, x1, y1, "CLOSE", false, hot == 970);
+    roundRect (kSetupX0 - 1, kSetupY0 - 1, kSetupX1 + 1, kSetsY1 + 1, 11, th.pe, 1);
+    roundRect (kSetupX0, kSetupY0, kSetupX1, kSetsY1, 10, mulc (th.pn, 1.05), 1);
+    const double x = kSetupX0 + 32, x1 = kSetupX1 - 32;
+    text (x, kSetupY0 + 26, "VAPOR7 AND CAPTURES", fCaps, th.ac, 1, 0);
+    text (x, kSetupY0 + 48, bank.ready ? "Sublime7 plays its 221 programs from either set." : "Sublime7 needs one of these, once. Until then you hear the dry signal only.", fUi, th.t1, 1, 0);
+    for (int i = 0; i < 2; ++i) drawSet (i);
+    drawButton (x1 - 90, kSetsY1 - 40, x1, kSetsY1 - 14, bank.ready ? "CLOSE" : "LATER", false, hot == 950);
 }
 
 // About
@@ -977,6 +974,7 @@ void HexGui::drawAbout()
         { "Concert7", "pschopen, GPL-3.0-or-later: convolution, decay rebuilding, roll-offs, delay" },
         { "Vapor7", "chmaha: modelled on the Bricasti M7, every sample generated, no recordings inside" },
         { "FFTConvolver, AudioFFT", "HiFi-LoFi, MIT licence" },
+        { "Captures", "optional: your own copy of the LiquidSonics Fusion-IR sources for the Bricasti M7" },
         { "JUCE 8", "Raw Material Software, AGPL-3.0" },
         { "CLAP, clap-juce-extensions", "free-audio, MIT licence" },
         { "stb_truetype", "Sean Barrett, public domain or MIT licence" },
@@ -996,9 +994,9 @@ void HexGui::drawAbout()
     {
         text (x, y, c[0], fUi, th.t1, 1, 0);
         text (x + 180, y, c[1], fUi, th.t3, 1, 0);
-        y += 19;
+        y += 18;
     }
-    text (x, kSetupY0 + 304, "Bricasti is a trademark of its owner, who has no part in Sublime7 or Vapor7 and does not endorse them.", fSmall, th.t3, 1, 0);
+    text (x, kSetupY0 + 304, "Bricasti and LiquidSonics are trademarks of their owners, who have no part in Sublime7 or Vapor7 and do not endorse them.", fSmall, th.t3, 1, 0);
     drawButton (x, y0, x + 110, y1, "WEBSITE", false, hot == 961);
     drawButton (x + 120, y0, x + 250, y1, "SOURCE CODE", false, hot == 962);
     drawButton (kSetupX1 - 122, y0, x1, y1, "CLOSE", false, hot == 960);
@@ -1118,7 +1116,7 @@ void HexGui::openDuckMenu()
 void HexGui::openOptionsMenu()
 {
     if (! host.hasNativeMenus()) return;
-    static constexpr int kOptionId = 2000, kParamId = 3000, kAboutId = 4001, kPackId = 4002, kFolderId = 4003;
+    static constexpr int kOptionId = 2000, kParamId = 3000, kAboutId = 4001, kSetsId = 4002, kFolderId = 4003, kRemoveVaporId = 4004, kRemoveCapturesId = 4005;
     auto choice = [this] (const std::string& name, int which) { return MenuItem { name, kOptionId + which, host.option (which) }; };
     auto group = [] (const std::string& name, std::vector<MenuItem> children) { return MenuItem { name, 0, false, false, false, std::move (children) }; };
     std::vector<MenuItem> items;
@@ -1134,6 +1132,20 @@ void HexGui::openOptionsMenu()
             if (colours.back().checked) current = accentName (i);
         }
         items.push_back (group ("Colour: " + current, std::move (colours)));
+    }
+    const bool hasVapor = host.option (GuiOptions::kHasVapor), hasCaptures = host.option (GuiOptions::kHasCaptures);
+    {
+        std::vector<MenuItem> sets;
+        if (hasVapor && hasCaptures)
+        {
+            sets.push_back (choice ("Vapor7", GuiOptions::kFromVapor));
+            sets.push_back (choice ("LiquidSonics Captures", GuiOptions::kFromCaptures));
+        }
+        if (! hasVapor || host.setState (0).older) sets.push_back ({ "Get Vapor7 ...", kSetsId });
+        if (! hasCaptures) sets.push_back ({ "Get LiquidSonics Captures ...", kSetsId });
+        if (hasVapor) sets.push_back ({ "Remove Vapor7 ...", kRemoveVaporId });
+        if (hasCaptures) sets.push_back ({ "Remove LiquidSonics Captures ...", kRemoveCapturesId });
+        items.push_back (group (! bank.ready ? "Programs: None" : host.option (GuiOptions::kFromCaptures) ? "Programs: LiquidSonics Captures" : "Programs: Vapor7", std::move (sets)));
     }
     std::vector<MenuItem> fresh;
     if (bank.ready)
@@ -1160,16 +1172,19 @@ void HexGui::openOptionsMenu()
     if (kFlow)
     {
         items.push_back ({ "Sublime7", 0, false, true });
-        if (offersPack()) items.push_back ({ "Vapor7 IR Pack ...", kPackId });
-        items.push_back ({ "Open Vapor7 Folder", kFolderId });
+        items.push_back ({ "Vapor7 And Captures ...", kSetsId });
+        items.push_back ({ "Open Programs Folder", kFolderId });
         items.push_back ({ "About Sublime7 ...", kAboutId });
     }
     popup (items, gsx (785), gsy (40), 200 * sc, 0, [this] (int id) {
         if (id == kAboutId) aboutOpen = true;
-        else if (id == kPackId) packOpen = true;
+        else if (id == kSetsId) setupOpen = true;
+        else if (id == kRemoveVaporId) host.setupAction (SetupAction::kRemoveVapor);
+        else if (id == kRemoveCapturesId) host.setupAction (SetupAction::kRemoveCaptures);
         else if (id == kFolderId) host.setupAction (SetupAction::kOpenFolder);
         else if (id >= kParamId) toggleParam (id - kParamId);
         else if (id == kOptionId + GuiOptions::kStartCurrent || id == kOptionId + GuiOptions::kStartBuiltIn
+                 || id == kOptionId + GuiOptions::kFromVapor || id == kOptionId + GuiOptions::kFromCaptures
                  || id == kOptionId + GuiOptions::kWeaveSmooth || id == kOptionId + GuiOptions::kWeaveFast
                  || (id >= kOptionId + GuiOptions::kColour0 && id <= kOptionId + GuiOptions::kColour0 + kNumAccents))
             host.setOption (id - kOptionId, true);  // a choice, not a toggle
@@ -1359,7 +1374,7 @@ void HexGui::drawFlow()
         g.measure (s, tw, tht);
         tagX += tw / sc;
     };
-    tag ("VAPOR");
+    tag (host.option (GuiOptions::kFromCaptures) ? "CAPTURES" : "VAPOR");
     vline (tagX + 4, 34, 44, th.ti, 0.5);
     tagX += 9;
     tag ("WEAVE TECHNOLOGY");
@@ -1370,7 +1385,7 @@ void HexGui::drawFlow()
         roundRect (kPillX0, 16, kPillX0 + 108, 40, 12, hot == 901 ? pal.hdrPillHot : pal.hdrPill, 1);
         line (kPillX0 + 10, 28, kPillX0 + 18, 28, 1.6, th.t3, 1);
         line (kPillX0 + 14, 24, kPillX0 + 14, 32, 1.6, th.t3, 1);
-        text (kPillX0 + 26, 28, "GET VAPOR7", fCaps, th.t3, 1, 0);
+        text (kPillX0 + 26, 28, "PROGRAMS", fCaps, th.t3, 1, 0);
     }
     drawGear (kGearX, 28, hot == 6100);
     drawTray (kSaveX + wide, 28, true, hot == 6101);

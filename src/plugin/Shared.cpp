@@ -2,6 +2,7 @@
 // Copyright (C) 2026 chmaha, GPL-3.0-or-later
 
 #include "Shared.h"
+#include "sublime/Captures.h"
 #include "gui/AmbienceGui.hpp"
 
 using namespace juce;
@@ -22,6 +23,27 @@ PropertiesFile::Options settingsOptions()
     o.commonToAllUsers = false;
     o.storageFormat = PropertiesFile::storeAsXML;
     return o;
+}
+
+File downloads() { return File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads"); }
+
+Array<File> searchPlaces()
+{
+    auto places = Shared::dataLocations();
+    places.addIfNotAlreadyThere (Shared::userFolder());
+    places.addIfNotAlreadyThere (downloads());
+    return places;
+}
+
+Array<File> allNamed (const char* fileName)
+{
+    Array<File> found;
+    for (const auto& place : searchPlaces())
+        if (const auto f = place.getChildFile (fileName); f.existsAsFile()) found.addIfNotAlreadyThere (f);
+    const File wanted = downloads().getChildFile (fileName);
+    for (const auto& f : downloads().findChildFiles (File::findFiles, false, wanted.getFileNameWithoutExtension() + "*(*)" + wanted.getFileExtension()))
+        found.addIfNotAlreadyThere (f);
+    return found;
 }
 }
 
@@ -76,13 +98,7 @@ File Shared::findVapor (const File& saved, const char* fileName, const char* var
     if (env.equalsIgnoreCase ("off")) return {};
     if (env.isNotEmpty()) return File (env).existsAsFile() ? File (env) : File();
     if (saved.existsAsFile()) return saved;
-    auto places = dataLocations();
-    places.add (File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads"));
-    for (const auto& place : places)
-        if (const auto f = place.getChildFile (fileName); f.existsAsFile()) return f;
-    const File wanted = places.getLast().getChildFile (fileName);
-    const auto copies = places.getLast().findChildFiles (File::findFiles, false, wanted.getFileNameWithoutExtension() + "*(*)" + wanted.getFileExtension());
-    return copies.isEmpty() ? File() : copies.getFirst();
+    return allNamed (fileName)[0];
 }
 
 Shared::Shared()
@@ -94,12 +110,169 @@ Shared::Shared()
     wetByDefault = settings->getBoolValue ("wetByDefault", false);
     vaporFile = findVapor (File (settings->getValue ("vaporFile")), "Vapor7.irdata", "SUBLIME7_VAPOR");
     packFile = findVapor (File (settings->getValue ("packFile")), "Vapor7.irpack", "SUBLIME7_PACK");
-    ready = loadVapor();
+    if (settings->getValue ("playing") == "captures") wanted = Source::Captures;
+    loadVapor();
+    if (const auto folder = findCapturesFolder(); folder != File()) addCaptures (folder);
 }
 
-bool Shared::loadVapor()
+// Which programs play
+
+void Shared::publish (Source source, std::unique_ptr<const Library> library)
 {
-    if (! vapor.getPrograms().empty()) return true;
+    sets[(size_t) source].store (library.get(), std::memory_order_release);
+    if (library != nullptr) kept.push_back (std::move (library));
+    const auto* first = sets[(size_t) wanted.load()].load();
+    const auto* other = sets[wanted.load() == Source::Vapor7 ? 1 : 0].load();
+    active.store (first != nullptr ? first : other != nullptr ? other : &none, std::memory_order_release);
+}
+
+Source Shared::getSource() const
+{
+    const auto* captures = sets[(size_t) Source::Captures].load (std::memory_order_acquire);
+    return captures != nullptr && active.load (std::memory_order_acquire) == captures ? Source::Captures : Source::Vapor7;
+}
+
+void Shared::setSource (Source source)
+{
+    std::lock_guard<std::mutex> one (adding);
+    const auto* library = sets[(size_t) source].load();
+    if (library == nullptr) return;
+    wanted = source;
+    active.store (library, std::memory_order_release);
+    std::lock_guard<std::mutex> lk (lock);
+    settings->setValue ("playing", source == Source::Captures ? "captures" : "vapor7");
+    settings->saveIfNeeded();
+}
+
+Array<File> Shared::filesOf (Source source) const
+{
+    Array<File> files;
+    std::lock_guard<std::mutex> lk (lock);
+    if (source == Source::Captures)
+    {
+        auto roots = SystemStats::getEnvironmentVariable ("SUBLIME7_LS", {}).isEmpty() ? findCaptures (searchPlaces()) : Array<File>();
+        if (looksLikeCaptures (capturesFolder)) roots.addIfNotAlreadyThere (capturesFolder);
+        for (const auto& root : roots) files.addArray (captureContents (root));
+        return files;
+    }
+    for (const auto& [file, name, variable] : { std::tuple { packFile, "Vapor7.irpack", "SUBLIME7_PACK" }, std::tuple { vaporFile, "Vapor7.irdata", "SUBLIME7_VAPOR" } })
+    {
+        if (file.existsAsFile()) files.addIfNotAlreadyThere (file);
+        if (SystemStats::getEnvironmentVariable (variable, {}).isEmpty())
+            for (const auto& f : allNamed (name)) files.addIfNotAlreadyThere (f);
+    }
+    return files;
+}
+
+String Shared::remove (Source source)
+{
+    if (source == Source::Vapor7 && download.isBusy()) return "Stop the download first.";
+    StringArray failed;
+    {
+        std::lock_guard<std::mutex> one (adding);
+        const auto files = filesOf (source);
+        const auto other = source == Source::Vapor7 ? Source::Captures : Source::Vapor7;
+        if (has (other)) wanted = other;
+        publish (source, nullptr);
+        for (const auto& file : files)
+        {
+            bool gone = false;
+            for (int i = 0; i < 10 && ! gone; ++i)
+            {
+                if (i > 0) Thread::sleep (100);
+                gone = file.moveToTrash();
+            }
+            if (! gone) failed.add (file.getFullPathName());
+        }
+        std::lock_guard<std::mutex> lk (lock);
+        if (source == Source::Vapor7) { vaporBank = nullptr; vaporFile = packFile = File(); }
+        else capturesFolder = File();
+        for (const char* key : source == Source::Vapor7 ? std::array { "vaporFile", "packFile" } : std::array { "capturesFolder", "capturesFolder" })
+            settings->removeValue (key);
+        if (has (other)) settings->setValue ("playing", other == Source::Captures ? "captures" : "vapor7");
+        settings->saveIfNeeded();
+    }
+    if (failed.isEmpty()) return {};
+    lookAgain();
+    return "Could not move to the trash:\n" + failed.joinIntoString ("\n");
+}
+
+void Shared::lookAgain()
+{
+    if (! has (Source::Vapor7) && ! download.isBusy())
+        for (const auto& [name, variable] : { std::pair { "Vapor7.irpack", "SUBLIME7_PACK" }, std::pair { "Vapor7.irdata", "SUBLIME7_VAPOR" } })
+            if (const auto found = findVapor ({}, name, variable); found != File() && addVapor (found).isEmpty()) break;
+    if (! has (Source::Captures) && ! installer.isBusy())
+        if (const auto folder = findCapturesFolder(); folder != File()) addCaptures (folder);
+}
+
+File Shared::filePlayedFrom (Source source) const
+{
+    std::lock_guard<std::mutex> lk (lock);
+    if (source == Source::Captures) return capturesFolder;
+    const auto pack = vaporBank != nullptr ? vaporBank->getPack() : nullptr;
+    return pack != nullptr ? pack->getFile() : vaporFile;
+}
+
+void Shared::remember (const String& key, const File& file)
+{
+    std::lock_guard<std::mutex> lk (lock);
+    vaporError.clear();
+    settings->setValue (key, file.getFullPathName());
+    settings->saveIfNeeded();
+}
+
+// LiquidSonics captures
+
+File Shared::findCapturesFolder() const
+{
+    const auto env = SystemStats::getEnvironmentVariable ("SUBLIME7_LS", {});
+    if (env.equalsIgnoreCase ("off")) return {};
+    if (env.isNotEmpty()) return looksLikeCaptures (File (env)) ? File (env) : File();
+    String saved;
+    {
+        std::lock_guard<std::mutex> lk (lock);
+        saved = settings->getValue ("capturesFolder");
+    }
+    if (saved.isNotEmpty() && looksLikeCaptures (File (saved))) return File (saved);
+    return findCaptures (searchPlaces())[0];
+}
+
+String Shared::addCaptures (const File& folder)
+{
+    const auto root = capturesIn (folder);
+    if (root == File()) return folder.getFileName() + " does not hold the LiquidSonics captures: bank folders such as Halls1, with a folder for each program.";
+    std::lock_guard<std::mutex> one (adding);
+    if (has (Source::Captures)) return {};
+    auto library = std::make_unique<Library>();
+    if (const auto problem = library->useCaptures (root); problem.isNotEmpty()) return problem;
+    {
+        std::lock_guard<std::mutex> lk (lock);
+        capturesFolder = root;
+        if (settings->getValue ("capturesFolder") != root.getFullPathName())
+        {
+            settings->setValue ("capturesFolder", root.getFullPathName());
+            settings->saveIfNeeded();
+        }
+    }
+    publish (Source::Captures, std::move (library));
+    return {};
+}
+
+File Shared::findArchive() const
+{
+    return CapturesInstaller::findArchive ({ downloads(), userFolder() });
+}
+
+void Shared::unpackCaptures (const File& archive)
+{
+    installer.start (archive, userFolder(), [this] (const File& folder) { return addCaptures (folder); });
+}
+
+// Vapor7
+
+void Shared::loadVapor()
+{
     String error;
     auto bank = VaporBank::open (vaporFile, packFile, error);
     if ((bank == nullptr || bank->getPack() == nullptr) && SystemStats::getEnvironmentVariable ("SUBLIME7_PACK", {}).isEmpty())
@@ -116,27 +289,26 @@ bool Shared::loadVapor()
         }
     if (bank != nullptr)
     {
-        vapor.useVapor (bank);
+        auto library = std::make_unique<Library>();
+        library->useVapor (bank);
         vaporBank = bank;
+        publish (Source::Vapor7, std::move (library));
     }
-    else if (error.isEmpty()) error = "Vapor7 is not on this computer yet.";
+    else if (error.isEmpty()) error = "Sublime7 has no programs yet.";
     std::lock_guard<std::mutex> lk (lock);
     vaporError = error;
-    return bank != nullptr;
 }
 
-void Shared::remember (const String& key, const File& file)
+std::shared_ptr<VaporBank> Shared::getVaporBank() const
 {
     std::lock_guard<std::mutex> lk (lock);
-    vaporError.clear();
-    settings->setValue (key, file.getFullPathName());
-    settings->saveIfNeeded();
+    return vaporBank;
 }
 
 String Shared::getVaporError() const
 {
     std::lock_guard<std::mutex> lk (lock);
-    return vaporError;
+    return vaporError.isEmpty() && ! hasPrograms() ? String ("Sublime7 has no programs yet.") : vaporError;
 }
 
 String Shared::addVapor (const File& file)
@@ -147,20 +319,24 @@ String Shared::addVapor (const File& file)
     String error;
     const auto bank = VaporBank::open (isPack ? File() : file, isPack ? file : File(), error);
     if (bank == nullptr) return error;
-    if (! hasPrograms())
+    if (! has (Source::Vapor7))
     {
-        vapor.useVapor (bank);
-        vaporBank = bank;
-        (isPack ? packFile : vaporFile) = file;
+        auto library = std::make_unique<Library>();
+        library->useVapor (bank);
+        {
+            std::lock_guard<std::mutex> lk (lock);
+            vaporBank = bank;
+            (isPack ? packFile : vaporFile) = file;
+        }
         remember (key, file);
-        ready.store (true, std::memory_order_release);
+        publish (Source::Vapor7, std::move (library));
         return {};
     }
     if (file == (isPack ? packFile : vaporFile)) return {};
     if (isPack && vaporBank->canGenerate())
     {
         if (! vaporBank->usePack (bank->getPack())) return file.getFileName() + " was made from another version of the Vapor7 data.";
-        packFile = file;
+        { std::lock_guard<std::mutex> lk (lock); packFile = file; }
         remember (key, file);
         return {};
     }
@@ -177,20 +353,6 @@ File Shared::packTarget()
 void Shared::downloadPack()
 {
     download.start (packTarget(), [this] (const File& file) { return addVapor (file); });
-}
-
-void Shared::lookAgain()
-{
-    if (hasPrograms() || download.isBusy()) return;
-    for (const auto& [name, variable] : { std::pair { "Vapor7.irpack", "SUBLIME7_PACK" }, std::pair { "Vapor7.irdata", "SUBLIME7_VAPOR" } })
-        if (const auto found = findVapor ({}, name, variable); found != File() && addVapor (found).isEmpty()) return;
-}
-
-File Shared::getPlayingFile() const
-{
-    if (! hasPrograms()) return {};
-    const auto pack = vaporBank->getPack();
-    return pack != nullptr ? pack->getFile() : vaporFile;
 }
 
 const FactorySettings* Shared::levelsFor (const Program& program) const

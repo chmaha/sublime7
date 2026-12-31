@@ -202,7 +202,7 @@ private:
     static constexpr double kSettleMs = 150.0;
     std::atomic<double> lastRequestMs { 0.0 };
     std::atomic<bool> upgradePending { false };
-    std::atomic<bool> waitingForPrograms { false }, programsArrived { false };
+    std::atomic<bool> waitingForPrograms { false }, silenced { false }, programsArrived { false };
     std::atomic<bool> userPresetChange { false };
     // program choice as automation (ProgID): written on every program change (syncingProgram > 0 meanwhile, so the
     // write is not taken for automation), applied on the message thread when the host moves them
@@ -217,6 +217,7 @@ private:
     Status status;
     std::shared_ptr<concert7::SourceIR> source, patternSource;
     const Program* sourceProgram = nullptr;
+    const Library* sourceLibrary = nullptr;
     VaporTakes vaporTakes;
     std::atomic<bool> interimBuild { false };
     struct RecentBuild

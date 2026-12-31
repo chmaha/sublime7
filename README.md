@@ -36,13 +36,16 @@ The macOS and Windows installers are not signed by Apple or Microsoft, so the sy
 - **macOS:** if the installer is blocked, open *System Settings → Privacy & Security* and click **Open Anyway** next to the message about Sublime7, or clear the download flag in Terminal first: `xattr -d com.apple.quarantine ~/Downloads/Sublime7-*-macos.pkg`.
 - **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
 
-### Vapor7
+### Programs
 
-The programs come as one file, the Vapor7 IR pack (1.4 GB), so the installer stays small. The first time you open Sublime7, click **Download**: it fetches the file once, shows the progress, and starts to play as soon as it is there. You can stop and carry on later.
+Sublime7 needs its programs once, so the installer stays small. The first time you open it, a window offers two sets, and either one is enough:
 
-Or download the [IR pack](https://github.com/chmaha/sublime7/releases/tag/vapor7-1.0) in your browser. Sublime7 finds it in Downloads, and you can also drop it on the window.
+- **Vapor7** (1.4 GB): click **Download**. It fetches the file once, shows the progress, and starts to play as soon as it is there. You can stop and carry on later. Or download the [IR pack](https://github.com/chmaha/sublime7/releases/tag/vapor7-1.0) in your browser: Sublime7 finds it in Downloads, and you can also drop it on the window.
+- **LiquidSonics captures** (2.6 GB, optional): free recordings of the same 221 programs, from the LiquidSonics website. **Get In Browser** opens the download. Save the archive in Downloads, then click **Unpack**. They are not part of Sublime7.
 
-If you come from version 2.0 or older, Sublime7 keeps playing from the data file you already have. **Vapor7 IR Pack** in the gear menu downloads the pack, and programs load faster from then on. The sound is the same.
+With both, **Programs** in the gear menu switches between them. **Remove**, in the same menu, moves a set to the trash.
+
+If you come from version 2.0 or older, Sublime7 keeps playing from the data file you already have. **Vapor7 And Captures** in the gear menu downloads the pack, and programs load faster from then on. The sound is the same.
 
 For other convolution reverbs, the same [page](https://github.com/chmaha/sublime7/releases/tag/vapor7-1.0) has all 221 programs as true stereo and mono to stereo files, in FLAC and WAV.
 
@@ -60,7 +63,7 @@ Sublime7 is created and developed by chmaha, with contributions from [pschopen](
 
 - The interface, Weave, Vapor, surround, the ducker and the Master Equaliser are by chmaha.
 - The convolution engine, decay rebuilding, roll-offs and delay are based on [Concert7](https://github.com/pschopen/concert7) by pschopen (GPL-3.0-or-later).
-- Vapor7 is modelled on the Bricasti M7 and fitted to measurements of existing captures. It holds no recordings, and Bricasti Design has no part in it: Sublime7 is not affiliated with or endorsed by Bricasti.
+- Vapor7 is modelled on the Bricasti M7 and fitted to measurements of existing captures. It holds no recordings, and Bricasti Design has no part in it: Sublime7 is not affiliated with or endorsed by Bricasti or LiquidSonics.
 - FFTConvolver and AudioFFT (HiFi-LoFi, MIT), JUCE 8, clap-juce-extensions and the CLAP SDK, stb_truetype, the Fira Sans, Doto, Liberation Sans and League Spartan fonts, and Radix Colors (MIT). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Claude generated some of this code.

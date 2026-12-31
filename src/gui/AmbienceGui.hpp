@@ -45,19 +45,17 @@ struct Bank
     int numSets;
     const char* const* setNames;
     const int* catSet;
-    bool ready, wantsPack;
+    bool ready;
 };
 
-namespace SetupAction { enum { kChooseData, kOpenReleases, kOpenWebsite, kOpenSource, kDownloadPack, kStopDownload, kOpenFolder }; }
+namespace SetupAction { enum { kChooseVapor, kOpenReleases, kOpenWebsite, kOpenSource, kDownloadPack, kStopDownload, kUseVapor, kRemoveVapor,
+                               kGetCaptures, kCapturesPage, kChooseCaptures, kUnpack, kStopUnpacking, kUseCaptures, kRemoveCaptures, kOpenFolder, kCount }; }
 
-struct PackState
+struct SetState
 {
-    enum { kIdle, kDownloading, kChecking, kStopped, kDone, kFailed };
-    int phase = kIdle;
+    bool present = false, playing = false, older = false, started = false, archive = false, busy = false, canStop = false;
     double part = 0;
-    std::string amount, left, message, file;
-    bool started = false, outdated = false;
-    bool busy() const { return phase == kDownloading || phase == kChecking; }
+    std::string progress, problem, file;
 };
 
 struct MenuItem
@@ -94,9 +92,8 @@ public:
     virtual bool option (int) const { return false; }
     virtual void setOption (int, bool) {}
     virtual std::string statusText() const { return {}; }
-    virtual std::string setupProblem() const { return {}; }
     virtual void setupAction (int) {}
-    virtual PackState packState() const { return {}; }
+    virtual SetState setState (int) const { return {}; }
     virtual void presetAction (bool) {}
 };
 

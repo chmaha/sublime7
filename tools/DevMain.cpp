@@ -8,6 +8,7 @@
 #include <iostream>
 #include <mutex>
 #include <thread>
+#include "sublime/FactoryTable.h"
 #include "dsp/ConvolutionEngine.h"
 #include "dsp/IRDesigner.h"
 #include "sublime/Library.h"
@@ -698,17 +699,23 @@ int cmdStart (const File& data, const File& outDir, double rate, int block, floa
         PNGImageFormat().writeImageToStream (img, os);
         std::cout << "wrote " << file.getFullPathName() << std::endl;
     };
+    auto press = [&] (int action) {
+        double x = 0, y = 0;
+        ed->createComponentSnapshot (ed->getLocalBounds(), true, shotScale);
+        if (! gui.devFind (action, x, y)) { fail ("no button " + String (action)); return; }
+        click (x, y);
+    };
     ed->tick();
     if (! gui.setupShown()) fail ("start screen");
     shot ("start");
     {
-        click (814, 284);
+        press (-1);
         if (gui.setupShown()) fail ("LATER did not close the start screen");
         shot ("later");
         click (805, 30);
         click (600, 30);
         if (! gui.setupShown()) fail ("the program display did not open the start screen");
-        click (814, 284);
+        press (-1);
         click (953, 28);
         if (! gui.setupShown()) fail ("the header button did not open the start screen");
     }
@@ -2777,7 +2784,7 @@ int renewing (const File& folder)
     {
         sublime::SublimeProcessor proc;
         std::unique_ptr<sublime::SublimeEditor> ed (dynamic_cast<sublime::SublimeEditor*> (proc.createEditor()));
-        ed->getGui().openPack();
+        ed->getGui().openSetup();
         ed->tick();
         if (! proc.getShared().getVaporBank()->packIsOutdated()) fail ("the session uses the old pack");
         FileOutputStream os (folder.getChildFile ("pack-outdated.png"));
@@ -2860,28 +2867,33 @@ int cmdDownload (const File& outDir, double rate, int block, float shotScale)
     };
     ed->tick();
     if (gui.setupShown() == withData) fail ("start screen");
-    if (gui.offersPack() != withData) fail ("the gear menu and the pack");
-    if (withData) gui.openPack();
+    if (ed->setState (0).older != withData) fail ("the older data file");
+    if (withData) gui.openSetup();
     const String name = withData ? "pack" : "start";
-    const double y = withData ? 364 : 284;
+    auto press = [&] (int action) {
+        double x = 0, y = 0;
+        ed->createComponentSnapshot (ed->getLocalBounds(), true, shotScale);
+        if (! gui.devFind (action, x, y)) { fail ("no button " + String (action)); return; }
+        click (x, y);
+    };
     shot (name + "-idle");
-    click (280, y);
+    press (ambience::SetupAction::kDownloadPack);
     waitFor ("first bytes", [&] { return part.getSize() > 0 && download.getDone() > 0; });
     MessageManager::getInstance()->runDispatchLoopUntil (2500);
     shot (name + "-downloading");
-    click (280, y);
+    press (ambience::SetupAction::kStopDownload);
     waitFor ("stop", [&] { return ! download.isBusy(); });
     const auto kept = part.getSize();
     if (download.getPhase() != Phase::Stopped || kept <= 0 || target.existsAsFile()) fail ("stopping");
     shot (name + "-stopped");
-    click (280, y);
+    press (ambience::SetupAction::kDownloadPack);
     waitFor ("the download", [&] { return download.getDone() > kept; });
     waitFor ("the end", [&] { return ! download.isBusy(); });
     std::cout << "stopped at " << kept << " bytes, finished with " << target.getSize() << ": " << download.getMessage() << std::endl;
     if (download.getPhase() != Phase::Done || part.existsAsFile() || ! target.existsAsFile()) fail ("the download did not finish");
     if (! shared.hasPrograms() || shared.getVaporBank()->getPack() == nullptr) { fail ("the pack is not in use"); return failures; }
     for (int i = 0; i < 20; ++i) { MessageManager::getInstance()->runDispatchLoopUntil (50); ed->tick(); }
-    if (gui.setupShown()) fail ("the start screen stayed open");
+    if (gui.setupShown() != withData) fail ("the start screen after the download");
     for (auto* p : { &proc, &second })
     {
         p->waitUntilIdle (20000);
@@ -2898,7 +2910,7 @@ int cmdDownload (const File& outDir, double rate, int block, float shotScale)
         std::cout << "after the download: " << p->getPresetId() << ", " << p->getNumPrograms() << " programs, reverb " << peak << std::endl;
         if (p->getNumPrograms() != 221 || peak < 1e-5f) fail ("an open instance stayed silent");
     }
-    if (withData) gui.openPack();
+    gui.openSetup();
     shot (name + "-done");
     std::cout << "download" << (failures == 0 ? " checks passed" : " checks failed") << std::endl;
     return failures == 0 ? 0 : 1;
@@ -2987,6 +2999,302 @@ int cmdVapor (const String& part, double rate, int block, int step, int from, co
     return failures == 0 ? 0 : 1;
 }
 
+int cmdCaptures (double rate, int block, bool levels)
+{
+    int failures = 0;
+    auto check = [&] (bool ok, const String& m) { if (! ok) ++failures; std::cout << (ok ? "ok   " : "FAIL ") << m << std::endl; };
+    auto make = [&] { auto p = std::make_unique<sublime::SublimeProcessor>(); p->setPlayConfigDetails (2, 2, rate, block); p->prepareToPlay (rate, block); settle (*p, block, rate); return p; };
+    auto values = [] (sublime::SublimeProcessor& p) { std::vector<float> v; for (auto* q : p.getParameters()) v.push_back (q->getValue()); return v; };
+    auto response = [] (sublime::SublimeProcessor& p) { const auto ir = p.getCurrentIR(); return ir != nullptr ? ir->ch : decltype (ir->ch) {}; };
+    auto rest = [&] (sublime::SublimeProcessor& p) { MessageManager::getInstance()->runDispatchLoopUntil (120); settle (p, block, rate); };
+    auto a = make(), b = make();
+    auto& shared = a->getShared();
+    using sublime::Source;
+    auto play = [&] (bool captures) { shared.setSource (captures ? Source::Captures : Source::Vapor7); return (shared.getSource() == Source::Captures) == captures; };
+    auto onCaptures = [&] { return shared.getSource() == Source::Captures; };
+    if (SystemStats::getEnvironmentVariable ("SUBLIME7_LS", {}).equalsIgnoreCase ("off"))
+    {
+        rest (*a);
+        const auto was = response (*a);
+        rest (*a);
+        check (response (*a) == was, "settled");
+        check (! shared.has (Source::Captures), "the choice is hidden");
+        check (! play (true) && ! onCaptures(), "without the captures it stays on Vapor7");
+        rest (*a);
+        check (response (*a) == was, "and plays on");
+        return failures;
+    }
+    check (! onCaptures(), "Vapor7 is the default");
+    if (levels)
+    {
+        std::vector<double> own, theirs;
+        int others = 0;
+        for (const auto& p : shared.getLibrary().getPrograms())
+        {
+            const auto& row = sublime::factoryTable().at (p.key);
+            if (row.headDb != p.factory.headDb || row.tailDb != p.factory.tailDb || row.masterDb != p.factory.masterDb) ++others;
+        }
+        check (others == 0, "the level table is the one in Vapor7");
+        for (const bool captures : { false, true })
+        {
+            check (play (captures), captures ? "captures found" : "Vapor7 on");
+            const auto& list = shared.getLibrary().getPrograms();
+            auto& out = captures ? theirs : own;
+            out.assign (list.size(), 0.0);
+            std::atomic<size_t> next { 0 };
+            std::vector<std::thread> pool;
+            for (int w = 0; w < 5; ++w)
+                pool.emplace_back ([&] {
+                    for (size_t i; (i = next++) < list.size();)
+                    {
+                        String error;
+                        const auto s = sublime::loadProgram (list[i], rate, error, false, shared.levelsFor (list[i]));
+                        double e = 0;
+                        if (s != nullptr) for (const auto* part : { &s->ch }) for (const auto& c : *part) for (const float v : c) e += (double) v * v;
+                        out[i] = e > 0 ? 10 * std::log10 (e) : -999;
+                    }
+                });
+            for (auto& t : pool) t.join();
+        }
+        double worst = 0, sum = 0;
+        for (size_t i = 0; i < own.size(); ++i)
+        {
+            const double d = own[i] - theirs[i];
+            sum += d;
+            if (std::abs (d) > 1.5) std::cout << "     " << shared.getLibrary().getPrograms()[i].key << " " << d << " dB" << std::endl;
+            worst = std::max (worst, std::abs (d));
+        }
+        std::cout << own.size() << " programs, Vapor7 against the captures: average " << sum / (double) own.size() << " dB, largest " << worst << " dB" << std::endl;
+        check (own.size() == 221 && worst < 3.0, "all programs load from both at the same level");
+        play (false);
+        return failures;
+    }
+    const auto id = a->library().getPrograms()[40].id;
+    a->selectPreset (id, true);
+    rest (*a); rest (*b);
+    if (auto* q = a->getAPVTS().getParameter (ParamID::predelay)) q->setValueNotifyingHost (0.3f);
+    rest (*a);
+    const auto vaporA = response (*a), vaporB = response (*b);
+    const auto was = values (*a);
+    check (play (true), "captures on");
+    rest (*a); rest (*b);
+    check (response (*a) != vaporA && response (*b) != vaporB, "both instances switch");
+    check (a->getPresetId() == id && values (*a) == was, "program and settings stay");
+    check (a->getStatus().message.isEmpty() && ! a->getStatus().loading, "no message left");
+    const auto capturesA = response (*a);
+    {
+        const auto ir = a->getCurrentIR();
+        check (ir != nullptr && ir->chStrands.size() == make()->getCurrentIR()->chStrands.size() && ! ir->chStrands.empty(), "Weave has its takes");
+    }
+    MemoryBlock state;
+    a->getStateInformation (state);
+    play (false);
+    rest (*a); rest (*b);
+    check (response (*a) == vaporA && response (*b) == vaporB, "back to Vapor7 bit for bit");
+    b->setStateInformation (state.getData(), (int) state.getSize());
+    rest (*b);
+    check (response (*b) == vaporA, "a session saved with the captures opens with Vapor7");
+    for (int i = 0; i < 25; ++i)
+    {
+        play (i % 2 == 0);
+        if (i % 5 == 0) a->selectPreset (a->library().getPrograms()[(size_t) (i * 7)].id, true);
+        MessageManager::getInstance()->runDispatchLoopUntil (15 + 37 * (i % 4));
+    }
+    a->setStateInformation (state.getData(), (int) state.getSize());
+    rest (*a);
+    check (onCaptures() && response (*a) == capturesA, "25 quick switches end on the right response");
+    a.reset(); b.reset();
+    a = make();
+    check (a->getShared().getSource() == Source::Captures, "the choice is remembered");
+    a->getShared().setSource (Source::Vapor7);
+    std::cout << failures << " failures" << std::endl;
+    return failures;
+}
+
+int cmdSets (const String& part, const File& outDir, double rate, int block)
+{
+    using sublime::Source;
+    namespace A = ambience::SetupAction;
+    int failures = 0;
+    auto check = [&] (bool ok, const String& m) { if (! ok) ++failures; std::cout << (ok ? "ok   " : "FAIL ") << m << std::endl; };
+    auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+    auto make = [&] { auto p = std::make_unique<sublime::SublimeProcessor>(); p->setPlayConfigDetails (2, 2, rate, block); p->prepareToPlay (rate, block); settle (*p, block, rate); return p; };
+    auto rest = [&] (sublime::SublimeProcessor& p) { wait (200); settle (p, block, rate); wait (50); settle (p, block, rate); };
+    auto response = [] (sublime::SublimeProcessor& p) { const auto ir = p.getCurrentIR(); return ir != nullptr ? ir->ch : decltype (ir->ch) {}; };
+    auto reverb = [&] (sublime::SublimeProcessor& p) {
+        AudioBuffer<float> b (2, block);
+        MidiBuffer m;
+        float after = 0.0f;
+        for (int i = 0; i < 400; ++i)
+        {
+            b.clear();
+            if (i == 300) b.setSample (0, 0, 1.0f);
+            p.processBlock (b, m);
+            if (i > 300) after = std::max (after, b.getMagnitude (0, block));
+        }
+        return after;
+    };
+    outDir.createDirectory();
+    auto a = make(), b = make();
+    rest (*a); rest (*b);
+    auto same = [&] {
+        const auto x = response (*a), y = response (*b);
+        double d = 0, e = 0;
+        for (size_t c = 0; c < x.size(); ++c)
+            for (size_t k = 0; k < std::max (x[c].size(), y[c].size()); ++k)
+            {
+                const double u = k < x[c].size() ? x[c][k] : 0.0f, v = k < y[c].size() ? y[c][k] : 0.0f;
+                d += (u - v) * (u - v); e += u * u;
+            }
+        const double db = 10 * std::log10 (d / std::max (e, 1e-30) + 1e-30);
+        if (d > 0) std::cout << "     a against b " << db << " dB, lengths " << x[0].size() << " " << y[0].size() << std::endl;
+        return e > 0 && db < -100;
+    };
+    std::cout << "     at the start " << (same() ? "same" : "different") << std::endl;
+    auto& shared = a->getShared();
+    struct Shown : sublime::SublimeEditor
+    {
+        using SublimeEditor::SublimeEditor;
+        std::vector<ambience::MenuItem> last;
+        bool showMenu (const std::vector<ambience::MenuItem>& items, double, double, double, double, std::function<void (int)>) override { last = items; return true; }
+    };
+    auto ed = std::make_unique<Shown> (*a);
+    auto menu = [&] {
+        ed->getGui().openOptionsMenu();
+        StringArray lines;
+        for (const auto& m : ed->last)
+            if (String (m.text).startsWith ("Programs: "))
+            {
+                lines.add (String (m.text).fromFirstOccurrenceOf (": ", false, false));
+                for (const auto& c : m.children) lines.add ((c.checked ? "*" : "") + String (c.text));
+            }
+        return lines.joinIntoString (", ");
+    };
+    auto menuIs = [&] (const String& expected) { const auto is = menu(); check (is == expected, "gear menu: " + is); };
+    b->setMetersShown (true);
+    rest (*a); rest (*b);
+    auto& gui = ed->getGui();
+    double clock = 100.0;
+    auto shot = [&] (const String& name) {
+        ed->tick();
+        const auto file = outDir.getChildFile (name + ".png");
+        file.deleteFile();
+        FileOutputStream os (file);
+        PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f), os);
+    };
+    auto offered = [&] (int action) { double x, y; shot ("last"); return gui.devFind (action, x, y); };
+    auto press = [&] (int action) {
+        double x = 0, y = 0;
+        if (! offered (action) || ! gui.devFind (action, x, y)) { check (false, "button " + String (action)); return; }
+        ambience::GuiInput in;
+        in.mouseX = x; in.mouseY = y; in.now = clock;
+        gui.update (in);
+        in.left = true; in.now = clock += 0.05; gui.update (in);
+        in.left = false; in.now = clock += 0.05; gui.update (in);
+        clock += 1.0;
+        ed->tick();
+    };
+    auto until = [&] (const String& what, int seconds, std::function<bool()> ok) {
+        for (int i = 0; i < seconds * 20 && ! ok(); ++i) { wait (50); ed->tick(); }
+        check (ok(), what);
+    };
+
+    if (part == "alone")
+    {
+        check (! shared.has (Source::Vapor7) && shared.has (Source::Captures) && shared.getSource() == Source::Captures, "the captures play without Vapor7");
+        check (a->getNumPrograms() == 221 && a->getPresetId() == "LS/Halls1/16 Amsterdam Hall" && ! gui.setupShown(), "all programs, no start screen");
+        check (std::abs (a->getAPVTS().getRawParameterValue (ParamID::decay)->load() - 2.3f) < 0.05f, "factory settings");
+        check (reverb (*a) > 1e-4f, "reverb");
+        gui.openSetup();
+        check (offered (A::kDownloadPack) && offered (A::kRemoveCaptures) && ! offered (A::kUseCaptures), "Vapor7 offered, no choice shown");
+        shot ("alone");
+        menuIs ("LiquidSonics Captures, Get Vapor7 ..., Remove LiquidSonics Captures ...");
+        gui.closeSetup();
+        shot ("alone-header");
+        a->setNonRealtime (true);
+        rest (*a);
+        check (reverb (*a) > 1e-4f, "offline render");
+        return failures;
+    }
+    if (part == "remove")
+    {
+        check (shared.has (Source::Vapor7) && shared.has (Source::Captures) && shared.getSource() == Source::Vapor7, "both sets, Vapor7 plays");
+        gui.openSetup();
+        shot ("both");
+        menuIs ("Vapor7, *Vapor7, LiquidSonics Captures, Remove Vapor7 ..., Remove LiquidSonics Captures ...");
+        check (offered (A::kUseCaptures) && ! offered (A::kUseVapor), "the choice is offered");
+        press (A::kUseCaptures);
+        rest (*a); rest (*b);
+        check (shared.getSource() == Source::Captures && same(), "PLAY THESE changes both instances");
+        const auto fromCaptures = response (*a);
+        const auto files = shared.filesOf (Source::Captures), packs = shared.filesOf (Source::Vapor7);
+        for (const auto& f : files) std::cout << "     " << f.getFullPathName() << std::endl;
+        for (const auto& f : packs) std::cout << "     " << f.getFullPathName() << std::endl;
+        const auto home = File::getSpecialLocation (File::userHomeDirectory);
+        for (const auto* list : { &files, &packs })
+            for (const auto& f : *list) if (! f.isAChildOf (home) || ! home.getFullPathName().contains ("vv-check")) { check (false, "not in the test folder: " + f.getFullPathName()); return failures; }
+        check (files.size() == 1 && packs.size() == 2, "the files that would go");
+        check (shared.remove (Source::Captures).isEmpty() && ! files[0].exists(), "the captures are in the trash");
+        rest (*a); rest (*b);
+        ed->tick();
+        check (shared.getSource() == Source::Vapor7 && response (*a) != fromCaptures && same() && reverb (*b) > 1e-4f, "Vapor7 plays in both");
+        check (offered (A::kGetCaptures) && ! offered (A::kUseVapor), "the captures are offered again");
+        shot ("vapor-left");
+        menuIs ("Vapor7, Get LiquidSonics Captures ..., Remove Vapor7 ...");
+        a->selectPreset ("LS/Plates1/06 Vocal Plate", true);
+        rest (*a);
+        const auto id = a->getPresetId();
+        check (shared.remove (Source::Vapor7).isEmpty() && ! packs[0].exists() && ! packs[1].exists(), "Vapor7 is in the trash");
+        wait (400);
+        ed->tick();
+        reverb (*a); reverb (*b);
+        check (! shared.hasPrograms() && gui.setupShown() && reverb (*a) < 1e-5f && reverb (*b) < 1e-5f, "no programs: dry only, the window says so");
+        shot ("none-left");
+        menuIs ("None, Get Vapor7 ..., Get LiquidSonics Captures ...");
+        for (const auto& f : { files[0], packs[0] })
+        {
+            const auto back = File (SystemStats::getEnvironmentVariable ("XDG_DATA_HOME", {})).getChildFile ("Trash/files").getChildFile (f.getFileName());
+            check (back.exists() && back.moveFileTo (f), "back from the trash: " + f.getFileName());
+            until ("found again", 6, [&] { return shared.has (f == files[0] ? Source::Captures : Source::Vapor7) || ! shared.hasPrograms() ? shared.hasPrograms() : false; });
+            if (f == files[0]) { rest (*a); check (shared.getSource() == Source::Captures && a->getPresetId() == id && reverb (*a) > 1e-4f, "the same program plays again"); gui.openSetup(); }
+        }
+        check (shared.has (Source::Vapor7) && shared.has (Source::Captures), "both are back");
+        std::cout << failures << " failures" << std::endl;
+        return failures;
+    }
+    if (part == "unpack")
+    {
+        check (! shared.hasPrograms() && gui.setupShown(), "nothing there: start screen");
+        until ("the archive in Downloads is found", 6, [&] { return ed->setState (1).archive; });
+        shot ("archive");
+        press (A::kUnpack);
+        until ("unpacking", 20, [&] { return ed->setState (1).canStop && ed->setState (1).part > 0.02; });
+        shot ("unpacking");
+        press (A::kStopUnpacking);
+        until ("stopped", 20, [&] { return ! shared.getInstaller().isBusy(); });
+        check (! sublime::Shared::userFolder().getChildFile (".ls-unpacking").exists() && ! shared.hasPrograms(), "stopping leaves nothing behind");
+        press (A::kUnpack);
+        until ("the captures arrive", 150, [&] { return shared.has (Source::Captures); });
+        rest (*a); rest (*b);
+        ed->tick();
+        check (! gui.setupShown() && a->getNumPrograms() == 221 && reverb (*a) > 1e-4f && reverb (*b) > 1e-4f, "both instances play them");
+        gui.openSetup();
+        shot ("unpacked");
+        check (sublime::Shared().has (Source::Captures), "remembered");
+        const auto wrong = File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads/other.zip");
+        wrong.replaceWithText ("no archive");
+        sublime::CapturesInstaller other;
+        other.start (wrong, sublime::Shared::userFolder(), [] (const File&) { return String(); });
+        while (other.isBusy()) Thread::sleep (20);
+        check (other.getPhase() == sublime::CapturesInstaller::Phase::Failed && other.getMessage().isNotEmpty(), "a wrong archive: " + other.getMessage());
+        std::cout << failures << " failures" << std::endl;
+        return failures;
+    }
+    std::cout << "sets alone | remove | unpack" << std::endl;
+    return 1;
+}
+
+
 
 int main (int argc, char* argv[])
 {
@@ -3006,6 +3314,8 @@ int main (int argc, char* argv[])
     if (cmd == "sursweep") return cmdSurAll (rate, opt ("--block", "512").getIntValue(), args.contains ("--quick"));
     if (cmd == "menu") return cmdMenu (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/menu")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "weave") return cmdWeave();
+    if (cmd == "captures") return cmdCaptures (rate, opt ("--block", "512").getIntValue(), args.contains ("--levels"));
+    if (cmd == "sets") return cmdSets (args.size() > 1 ? args[1] : String(), File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/sets")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "stopped") return cmdStopped (rate, opt ("--block", "512").getIntValue(), opt ("--layout", ""));
     if (cmd == "download") return cmdDownload (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/download")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue());
     if (cmd == "download-fails") return cmdDownloadFails();
