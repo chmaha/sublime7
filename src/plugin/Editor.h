@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "Processor.h"
+#include "Corner.h"
 #include "gui/Gfx.hpp"
 #include "gui/HexGui.hpp"
 
@@ -90,6 +91,7 @@ private:
     juce::uint32 lookedAt = 0;
     const Library* shownLibrary = nullptr;
     juce::File archive;
+    std::unique_ptr<Corner> corner;
     double pixScale = 1.0;
     juce::LookAndFeel_V4 menuLook;
     std::unique_ptr<juce::FileChooser> chooser;

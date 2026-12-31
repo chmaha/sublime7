@@ -79,9 +79,11 @@ SublimeEditor::SublimeEditor (SublimeProcessor& p) : AudioProcessorEditor (p), p
     lastLock = gui->locked();
     if (! bank.ready) gui->openSetup();
     ambience::loadGuiFonts (gfx);
-    setResizable (true, false);
+    gui->restoreView (proc.window.view.load());
+    const double scale = proc.window.scale.load() > 0.0 ? jlimit (0.5, 3.0, proc.window.scale.load()) : 1.0;
     applyConstraints();
-    setSize (gui->designWidth(), gui->designHeight());
+    corner = std::make_unique<Corner> (*this, [this] { proc.window.scale = getWidth() / (double) gui->designWidth(); });
+    setSize (roundToInt (gui->designWidth() * scale), roundToInt (gui->designHeight() * scale));
     setWantsKeyboardFocus (false);
     proc.setMetersShown (true);
     startTimerHz (30);
@@ -144,6 +146,7 @@ void SublimeEditor::applyConstraints()
     const double w = gui->designWidth(), h = gui->designHeight();
     setResizeLimits ((int) (w * 0.5), (int) (h * 0.5), (int) (w * 3), (int) (h * 3));
     if (auto* c = getConstrainer()) c->setFixedAspectRatio (w / h);
+    setResizable (false, false);
 }
 
 void SublimeEditor::paint (Graphics& g)
@@ -166,7 +169,11 @@ void SublimeEditor::paint (Graphics& g)
     g.drawImage (image, Rectangle<float> (0, 0, (float) getWidth(), (float) getHeight()));
 }
 
-void SublimeEditor::resized() { repaint(); }
+void SublimeEditor::resized()
+{
+    if (corner != nullptr) corner->place (getWidth() / (double) gui->designWidth());
+    repaint();
+}
 
 void SublimeEditor::feed (const MouseEvent& e, bool left, double wheel)
 {
@@ -589,6 +596,7 @@ void SublimeEditor::timerCallback()
         in.wheel = 0;
         if (gui->update (in)) repaint();
     }
+    proc.window.view = gui->view();
     bool dirty = false;
     {
         const double rel = std::exp (-(1.0 / 30.0) / 0.35);

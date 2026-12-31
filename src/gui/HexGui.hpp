@@ -42,6 +42,8 @@ public:
     void closeSetup() { setupOpen = false; }
     bool setupShown() const { return setupOpen; }
     void openOptionsMenu();
+    int view() const { return expanded ? 1 + panelTab : 0; }
+    void restoreView (int v) { expanded = v > 0; panelTab = std::max (0, std::min (1, v - 1)); }
 #if SUBLIME7_DEVTOOL
     bool devFind (int action, double& x, double& y) const;
 #endif

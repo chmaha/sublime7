@@ -7,6 +7,8 @@
 - Either set is enough: Sublime7 also works with the captures alone.
 - **Remove** moves Vapor7 or the captures to the trash, after asking.
 - **Vapor7 And Captures** in the gear menu shows both sets in one window. It replaces the download screen and **Vapor7 IR Pack**.
+- Drag the corner at the bottom right to resize the window: it always keeps its proportions.
+- Each instance remembers its window size, also in the session, and whether Advanced Controls or the Master Equaliser is open. New instances open at the normal size.
 
 ## 2.1.3 (2026-12-31)
 

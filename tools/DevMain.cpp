@@ -2980,8 +2980,6 @@ int cmdFinds (const File& pack)
     if (! proc.getShared().hasPrograms() || ed->getGui().setupShown()) { ++failures; std::cout << "FAIL the pack in Downloads was not found" << std::endl; }
     if (! sublime::Shared().hasPrograms()) { ++failures; std::cout << "FAIL the pack was not remembered" << std::endl; }
     if (proc.getShared().getPlayingFile() != file) { ++failures; std::cout << "FAIL the file in use is not the one found" << std::endl; }
-    ed->setupAction (ambience::SetupAction::kOpenFolder);
-    wait (5);
     std::cout << "Downloads" << (failures == 0 ? " checks passed" : " checks failed") << std::endl;
     return failures;
 }
@@ -3109,6 +3107,123 @@ int cmdCaptures (double rate, int block, bool levels)
     a->getShared().setSource (Source::Vapor7);
     std::cout << failures << " failures" << std::endl;
     return failures;
+}
+
+int cmdWindow (const File& outDir, double rate, int block)
+{
+    int failures = 0;
+    auto check = [&] (bool ok, const String& m) { if (! ok) ++failures; std::cout << (ok ? "ok   " : "FAIL ") << m << std::endl; };
+    auto make = [&] { auto p = std::make_unique<sublime::SublimeProcessor>(); p->setPlayConfigDetails (2, 2, rate, block); p->prepareToPlay (rate, block); return p; };
+    auto open = [] (sublime::SublimeProcessor& p) { return std::unique_ptr<AudioProcessorEditor> (p.createEditor()); };
+    auto size = [] (AudioProcessorEditor& e) { return String (e.getWidth()) + " x " + String (e.getHeight()); };
+    auto drag = [] (AudioProcessorEditor& e, int dx, int dy) {
+        for (int i = 0; i < e.getNumChildComponents(); ++i)
+            if (Component* c = dynamic_cast<sublime::Corner*> (e.getChildComponent (i)))
+            {
+                const auto src = Desktop::getInstance().getMainMouseSource();
+                const Point<float> from (8, 8);
+                auto at = [&] (Point<float> p) { return MouseEvent (src, p, ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, c, c, Time::getCurrentTime(), from, Time::getCurrentTime(), 1, true); };
+                c->mouseDown (at (from));
+                c->mouseDrag (at (from.translated ((float) dx, (float) dy)));
+                c->mouseUp (at (from.translated ((float) dx, (float) dy)));
+                return true;
+            }
+        return false;
+    };
+    outDir.createDirectory();
+    auto shot = [&] (AudioProcessorEditor& e, const String& name) {
+        const auto file = outDir.getChildFile (name + ".png");
+        file.deleteFile();
+        FileOutputStream os (file);
+        PNGImageFormat().writeImageToStream (e.createComponentSnapshot (e.getLocalBounds(), true, 1.0f), os);
+    };
+    auto a = make(), b = make();
+    auto ed = open (*a);
+    const double ratio = ed->getWidth() / (double) ed->getHeight();
+    const auto first = size (*ed);
+    auto keeps = [&] (double r) { return std::abs (ed->getWidth() / r - ed->getHeight()) <= 1.0 + 0.5 * ed->getWidth() / 1060.0; };
+    check (! ed->isResizable(), "the host's border does not resize");
+    shot (*ed, "window");
+    for (const auto& [dx, dy] : { std::pair { 300, 10 }, std::pair { -200, 60 }, std::pair { 40, 400 }, std::pair { 5000, 5000 }, std::pair { -9000, -9000 } })
+    {
+        check (drag (*ed, dx, dy), "corner");
+        check (keeps (ratio), "dragged by " + String (dx) + ", " + String (dy) + ": " + size (*ed));
+    }
+    shot (*ed, "smallest");
+    drag (*ed, 500, 500);
+    const auto chosen = size (*ed);
+    check (chosen != first, "chosen size " + chosen);
+    ed.reset();
+    ed = open (*a);
+    check (size (*ed) == chosen, "closed and opened again: " + size (*ed));
+    auto other = open (*b);
+    check (size (*other) == first, "another instance: " + size (*other));
+    if (auto* se = dynamic_cast<sublime::SublimeEditor*> (ed.get()))
+    {
+        se->getGui().devShow (true, 1);
+        se->tick();
+        const double tall = ed->getWidth() / (double) ed->getHeight();
+        check (tall < ratio, "Advanced Controls open: " + size (*ed));
+        drag (*ed, 60, 60);
+        check (keeps (tall), "dragged: " + size (*ed));
+        const auto open2 = size (*ed);
+        ed.reset();
+        ed = open (*a);
+        check (size (*ed) == open2, "opened again with them: " + size (*ed));
+        shot (*ed, "again");
+    }
+    const auto last = size (*ed);
+    MemoryBlock state;
+    a->getStateInformation (state);
+    auto c = make();
+    c->setStateInformation (state.getData(), (int) state.getSize());
+    auto restored = open (*c);
+    check (size (*restored) == last, "a saved session: " + size (*restored));
+    auto d = make();
+    auto fresh = open (*d);
+    check (size (*fresh) == first, "a new instance: " + size (*fresh));
+    std::cout << failures << " failures" << std::endl;
+    return failures;
+}
+
+int cmdHostWindow (const String& path)
+{
+    MessageManager::getInstance();
+    AudioPluginFormatManager formats;
+    addDefaultFormatsToManager (formats);
+    OwnedArray<PluginDescription> found;
+    for (auto* f : formats.getFormats())
+        if (f->fileMightContainThisPluginType (path)) f->findAllTypesForFile (found, path);
+    String error;
+    if (found.isEmpty()) { std::cout << "FAIL no plugin" << std::endl; return 1; }
+    auto load = [&] { return formats.createPluginInstance (*found[0], 48000.0, 512, error); };
+    auto one = load(), two = load();
+    auto show = [] (AudioPluginInstance& p, const String& what, int ms) {
+        std::unique_ptr<AudioProcessorEditor> ed (p.createEditorIfNeeded());
+        ed->setTopLeftPosition (-400, 0);
+        ed->addToDesktop (0);
+        ed->setVisible (true);
+        MessageManager::getInstance()->runDispatchLoopUntil (600);
+        const int w = ed->getWidth(), h = ed->getHeight();
+        std::cout << what << ": " << w << " x " << h << (ed->isResizable() ? " border" : " corner only") << std::endl;
+        MessageManager::getInstance()->runDispatchLoopUntil (ms);
+        if (ms > 0) std::cout << "after the drag: " << ed->getWidth() << " x " << ed->getHeight() << std::endl;
+        const Point<int> size (ed->getWidth(), ed->getHeight());
+        p.editorBeingDeleted (ed.get());
+        ed.reset();
+        MessageManager::getInstance()->runDispatchLoopUntil (100);
+        return std::pair { Point<int> (w, h), size };
+    };
+    const auto first = show (*one, "opened", 4000), again = show (*one, "opened again", 0), other = show (*two, "another instance", 0);
+    MemoryBlock state;
+    one->getStateInformation (state);
+    auto three = load();
+    three->setStateInformation (state.getData(), (int) state.getSize());
+    const auto session = show (*three, "saved session", 0);
+    const double off = first.second.x * first.first.y / (double) first.first.x - first.second.y;
+    const bool ok = first.second != first.first && std::abs (off) <= 1.0 && again.first == first.second && other.first == first.first && session.first == first.second;
+    std::cout << (ok ? "host window passed" : "FAIL host window") << std::endl;
+    return ok ? 0 : 1;
 }
 
 int cmdSets (const String& part, const File& outDir, double rate, int block)
@@ -3315,6 +3430,8 @@ int main (int argc, char* argv[])
     if (cmd == "menu") return cmdMenu (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/menu")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "weave") return cmdWeave();
     if (cmd == "captures") return cmdCaptures (rate, opt ("--block", "512").getIntValue(), args.contains ("--levels"));
+    if (cmd == "window" && args.contains ("--path")) return cmdHostWindow (opt ("--path", ""));
+    if (cmd == "window") return cmdWindow (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/window")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "sets") return cmdSets (args.size() > 1 ? args[1] : String(), File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/sets")), rate, opt ("--block", "512").getIntValue());
     if (cmd == "stopped") return cmdStopped (rate, opt ("--block", "512").getIntValue(), opt ("--layout", ""));
     if (cmd == "download") return cmdDownload (File::getCurrentWorkingDirectory().getChildFile (opt ("--out", "build/download")), rate, opt ("--block", "512").getIntValue(), opt ("--scale", "1").getFloatValue());

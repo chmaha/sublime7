@@ -76,6 +76,7 @@ Local fallback, `installer/release.sh`: Linux and Windows through package.sh, ma
     python3 tools/download_check.py build/Sublime7Dev_artefacts/Release/Sublime7Dev <Vapor7.irpack> resources/vapor/Vapor7.irdata <empty folder>  # start screen, stop, resume, dropped connections, damaged and missing files, Downloads (3 GB of space)
     SUBLIME7_LS=<folder> build/Sublime7Dev_artefacts/Release/Sublime7Dev captures [--levels]  # switching between the sets, all programs at the same level; SUBLIME7_LS=off: no choice
     build/Sublime7Dev_artefacts/Release/Sublime7Dev sets alone | remove | unpack  # captures without Vapor7, removing each set, the real archive; ONLY in a throwaway home folder (HOME, XDG_DATA_HOME) named *vv-check* with hard links to the files
+    build/Sublime7Dev_artefacts/Release/Sublime7Dev window [--path <vst3>]  # corner resizing keeps the ratio, size remembered per instance; --path opens the real plugin and waits 4 s for a drag of the corner
     build/Sublime7Dev_artefacts/Release/Sublime7Dev download-try       # first 5 MB from GitHub; not while download_check.py runs
     build/Sublime7Dev_artefacts/Release/Sublime7Dev takes | handover     # Weave's strands rebuild the eight takes; build and handover times
     build/Sublime7Dev_artefacts/Release/Sublime7Dev stopped [--layout stereo|surround]  # audio stops during a program change: the next programs still load

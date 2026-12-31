@@ -103,6 +103,9 @@ public:
         equal-power fade. Saved with the session, not in preset files. */
     bool isWeaveFast() const { return weaveFast.load(); }
     void setWeaveFast (bool on) { weaveFast = on; }
+
+    struct WindowState { std::atomic<double> scale { 0.0 }; std::atomic<int> view { 0 }; };
+    WindowState window;
     int getChunkSize() const { return chunkSize.load(); }
     void setWeaveForChecks (bool on);
     bool isUnderSampling() const { return underSampling.load(); }

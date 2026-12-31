@@ -1552,6 +1552,8 @@ void SublimeProcessor::getStateInformation (MemoryBlock& destData)
     state.setProperty ("underSampling", underSampling.load(), nullptr);
     state.setProperty ("largeBlock", largeBlock.load(), nullptr);
     state.setProperty ("weaveFast", weaveFast.load(), nullptr);
+    if (window.scale.load() > 0.0) state.setProperty ("windowScale", window.scale.load(), nullptr);
+    if (window.view.load() > 0) state.setProperty ("windowView", window.view.load(), nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -1566,6 +1568,10 @@ void SublimeProcessor::setStateInformation (const void* data, int sizeInBytes)
             setUnderSampling ((bool) tree.getProperty ("underSampling", false));
             setLargeBlock ((int) tree.getProperty ("largeBlock", 0));
             setWeaveFast ((bool) tree.getProperty ("weaveFast", false));
+            window.scale = (double) tree.getProperty ("windowScale", 0.0);
+            window.view = (int) tree.getProperty ("windowView", 0);
+            tree.removeProperty ("windowScale", nullptr);
+            tree.removeProperty ("windowView", nullptr);
             applyStateTree (tree);
         }
 }
