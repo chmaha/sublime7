@@ -186,6 +186,13 @@ void Shared::lookAgain()
         if (const auto found = findVapor ({}, name, variable); found != File() && addVapor (found).isEmpty()) return;
 }
 
+File Shared::getPlayingFile() const
+{
+    if (! hasPrograms()) return {};
+    const auto pack = vaporBank->getPack();
+    return pack != nullptr ? pack->getFile() : vaporFile;
+}
+
 const FactorySettings* Shared::levelsFor (const Program& program) const
 {
     return levelsOn ? &program.factory : nullptr;

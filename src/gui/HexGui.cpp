@@ -1118,7 +1118,7 @@ void HexGui::openDuckMenu()
 void HexGui::openOptionsMenu()
 {
     if (! host.hasNativeMenus()) return;
-    static constexpr int kOptionId = 2000, kParamId = 3000, kAboutId = 4001, kPackId = 4002;
+    static constexpr int kOptionId = 2000, kParamId = 3000, kAboutId = 4001, kPackId = 4002, kFolderId = 4003;
     auto choice = [this] (const std::string& name, int which) { return MenuItem { name, kOptionId + which, host.option (which) }; };
     auto group = [] (const std::string& name, std::vector<MenuItem> children) { return MenuItem { name, 0, false, false, false, std::move (children) }; };
     std::vector<MenuItem> items;
@@ -1161,11 +1161,13 @@ void HexGui::openOptionsMenu()
     {
         items.push_back ({ "Sublime7", 0, false, true });
         if (offersPack()) items.push_back ({ "Vapor7 IR Pack ...", kPackId });
+        items.push_back ({ "Open Vapor7 Folder", kFolderId });
         items.push_back ({ "About Sublime7 ...", kAboutId });
     }
     popup (items, gsx (785), gsy (40), 200 * sc, 0, [this] (int id) {
         if (id == kAboutId) aboutOpen = true;
         else if (id == kPackId) packOpen = true;
+        else if (id == kFolderId) host.setupAction (SetupAction::kOpenFolder);
         else if (id >= kParamId) toggleParam (id - kParamId);
         else if (id == kOptionId + GuiOptions::kStartCurrent || id == kOptionId + GuiOptions::kStartBuiltIn
                  || id == kOptionId + GuiOptions::kWeaveSmooth || id == kOptionId + GuiOptions::kWeaveFast

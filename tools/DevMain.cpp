@@ -2899,6 +2899,9 @@ int cmdFinds (const File& pack)
     wait (60);
     if (! proc.getShared().hasPrograms() || ed->getGui().setupShown()) { ++failures; std::cout << "FAIL the pack in Downloads was not found" << std::endl; }
     if (! sublime::Shared().hasPrograms()) { ++failures; std::cout << "FAIL the pack was not remembered" << std::endl; }
+    if (proc.getShared().getPlayingFile() != file) { ++failures; std::cout << "FAIL the file in use is not the one found" << std::endl; }
+    ed->setupAction (ambience::SetupAction::kOpenFolder);
+    wait (5);
     std::cout << "Downloads" << (failures == 0 ? " checks passed" : " checks failed") << std::endl;
     return failures;
 }

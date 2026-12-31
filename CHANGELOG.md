@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1 (2026-12-30)
+
+- **Open Vapor7 Folder** in the gear menu shows where the IR pack is, so you can move or delete it.
+
 ## 2.1.0 (2026-12-30)
 
 - **Vapor7 now comes as the IR pack**, so programs load faster. The installer no longer holds the programs: the first time you open Sublime7 it offers to download the pack (1.4 GB, once). You can stop and carry on later, choose the file yourself, or download it in your browser: Sublime7 finds it in Downloads.

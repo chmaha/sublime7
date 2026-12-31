@@ -360,6 +360,14 @@ void SublimeEditor::setupAction (int action)
     else if (action == A::kOpenReleases) URL (PackDownload::kPage).launchInDefaultBrowser();
     else if (action == A::kDownloadPack) proc.getShared().downloadPack();
     else if (action == A::kStopDownload) proc.getShared().getDownload().stop();
+    else if (action == A::kOpenFolder)
+    {
+        const auto file = proc.getShared().getPlayingFile();
+        const auto folder = Shared::userFolder();
+        if (file.existsAsFile()) file.revealToUser();
+        else if (folder.createDirectory()) folder.revealToUser();
+        else showProblem ("Cannot open " + folder.getFullPathName() + ".");
+    }
     else if (action == A::kChooseData)
     {
         const auto downloads = File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads");

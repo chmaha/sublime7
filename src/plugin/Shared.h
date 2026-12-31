@@ -29,6 +29,7 @@ public:
     void downloadPack();
     static juce::File packTarget();
     void lookAgain();
+    juce::File getPlayingFile() const;
     const FactorySettings* levelsFor (const Program& program) const;
     const Library& getLibrary() const { return hasPrograms() ? vapor : none; }
     juce::String getDefaultProgramId() const;

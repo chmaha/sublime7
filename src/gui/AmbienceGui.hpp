@@ -48,7 +48,7 @@ struct Bank
     bool ready, wantsPack;
 };
 
-namespace SetupAction { enum { kChooseData, kOpenReleases, kOpenWebsite, kOpenSource, kDownloadPack, kStopDownload }; }
+namespace SetupAction { enum { kChooseData, kOpenReleases, kOpenWebsite, kOpenSource, kDownloadPack, kStopDownload, kOpenFolder }; }
 
 struct PackState
 {
